@@ -47,25 +47,75 @@ def discover(root):
     return out
 
 
+def _balanced_json(text, start):
+    pairs = {"{": "}", "[": "]"}
+    opening = text[start]
+    stack, quoted, escaped = [pairs[opening]], False, False
+    for i in range(start + 1, len(text)):
+        ch = text[i]
+        if quoted:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                quoted = False
+            continue
+        if ch == '"':
+            quoted = True
+        elif ch in pairs:
+            stack.append(pairs[ch])
+        elif stack and ch == stack[-1]:
+            stack.pop()
+            if not stack:
+                return text[start:i + 1]
+    return None
+
+
 def contract_from(files, case):
-    c = dict(case.get("output_contract") or {}) if isinstance(case, dict) else {}
+    c = {}
+    raw = case.get("output_contract") if isinstance(case, dict) else None
+    if isinstance(raw, dict):
+        c.update(raw)
     md = _read(files.get("task.md", ""))
-    for m in re.finditer(r'"output_contract"\s*:\s*(\{.*?\})', md, re.S):
-        try:
-            d = json.loads(m.group(1))
-            if isinstance(d, dict):
-                c.update(d)
-        except Exception:
-            pass
-    for m in re.finditer(r'```json\s*(\{.*?\})\s*```', md, re.S):
-        try:
-            d = json.loads(m.group(1))
-            if isinstance(d, dict):
-                for k, v in d.items():
-                    c.setdefault(k, v)
-        except Exception:
-            pass
+    assigned = []
+    for m in re.finditer(r'"output_contract"\s*:\s*', md):
+        start = m.end()
+        if start < len(md) and md[start] in "[{":
+            frag = _balanced_json(md, start)
+            try:
+                d = json.loads(frag) if frag else None
+                if isinstance(d, dict):
+                    assigned.append(d)
+            except Exception:
+                pass
+    for d in assigned:
+        c.update(d)
+    if not assigned:
+        for m in re.finditer(r'```json\s*(.*?)```', md, re.S):
+            try:
+                d = json.loads(m.group(1))
+                if isinstance(d, dict):
+                    c.update(d.get("output_contract") if isinstance(d.get("output_contract"), dict) else d)
+            except Exception:
+                pass
     return c
+
+
+def contract_result(contract):
+    c = contract if isinstance(contract, dict) else {}
+    props = c.get("properties")
+    if isinstance(props, dict):
+        out = {}
+        for key, spec in props.items():
+            typ = spec.get("type") if isinstance(spec, dict) else None
+            out[key] = [] if typ == "array" else ({} if typ == "object" else None)
+    else:
+        out = dict(c)
+    if isinstance(c.get("required"), list):
+        for key in c["required"]:
+            out.setdefault(key, None)
+    return out
 
 
 def as_list(x):
@@ -161,7 +211,16 @@ def load_paragraphs(files, papers):
                                       "paragraph_id": pid_of(p, i), "text": t})
                 if paras:
                     break
-    return [p for p in paras if p["text"].strip()]
+    deduped = []
+    seen = set()
+    for p in paras:
+        if not p["text"].strip():
+            continue
+        key = (p["source_id"], p["paragraph_id"], p["text"].strip())
+        if key not in seen:
+            seen.add(key)
+            deduped.append(p)
+    return deduped
 
 
 def quote_of(text, term, width=70):
@@ -235,11 +294,13 @@ def build_nodes(paras, annotations):
                     break
         add_node(str(label), n.get("type", "entity"), sid, pid or "para-?", quote)
 
-    # Deterministic fallback: terms from each paragraph, so the graph is never empty.
-    for p in paras:
-        for term in extract_candidate_terms(p["text"])[:8]:
-            add_node(term["label"], term["type"], p["source_id"], p["paragraph_id"],
-                     quote_of(p["text"], term["label"]))
+    # Deterministic fallback only when the agent supplied no semantic nodes;
+    # otherwise generic capitalized terms would pollute the curated graph.
+    if not nodes:
+        for p in paras:
+            for term in extract_candidate_terms(p["text"])[:8]:
+                add_node(term["label"], term["type"], p["source_id"], p["paragraph_id"],
+                         quote_of(p["text"], term["label"]))
     return nodes
 
 
@@ -253,25 +314,36 @@ def build_edges(nodes, paras, annotations):
     if isinstance(anno_edges, dict):
         anno_edges = anno_edges.get("edges", anno_edges.get("relations", []))
 
-    def node_by_label(label):
-        for n in nodes:
-            if n["label"].lower() == str(label).lower():
-                return n
-        return None
+    def node_by_label(label, source_id=None):
+        matches = [n for n in nodes if n["label"].lower() == str(label).lower()]
+        if source_id:
+            same_source = [n for n in matches if n["source_id"] == source_id]
+            if same_source:
+                return same_source[0]
+        return matches[0] if matches else None
 
-    # Agent edges.
+    # Agent edges. Source matching prevents a same-named entity in paper 2 from
+    # being wired to paper 1 merely because it appears first in the node list.
     for e in anno_edges:
         if not isinstance(e, dict):
             continue
-        s = node_by_label(e.get("source") or e.get("from"))
-        t = node_by_label(e.get("target") or e.get("to"))
+        sid = e.get("source_id")
+        s = node_by_label(e.get("source") or e.get("from"), sid)
+        t = node_by_label(e.get("target") or e.get("to"), sid)
         if not s or not t:
             continue
+        pid = e.get("paragraph_id", s["paragraph_id"])
+        quote = e.get("quote", "")
+        if not quote:
+            for p in paras:
+                if p["source_id"] == (sid or s["source_id"]) and p["paragraph_id"] == pid:
+                    quote = p["text"][:180]
+                    break
         edges.append({"id": "e%d" % len(edges), "source": s["id"], "target": t["id"],
-                      "type": e.get("type", "related"), "direction": e.get("direction", "undirected"),
-                      "condition": e.get("condition", ""), "source_id": e.get("source_id", s["source_id"]),
-                      "paragraph_id": e.get("paragraph_id", s["paragraph_id"]),
-                      "quote": e.get("quote", "")})
+                      "type": e.get("type", "related"), "direction": e.get("direction", "forward"),
+                      "condition": e.get("condition", ""), "source_id": sid or s["source_id"],
+                      "paragraph_id": pid, "quote": quote,
+                      "evidence_strength": e.get("evidence_strength", "direct")})
 
     # Deterministic fallback: verb-typed relations between co-occurring entities.
     if not edges:
@@ -310,19 +382,8 @@ def build_edges(nodes, paras, annotations):
                                       "source_id": p["source_id"], "paragraph_id": p["paragraph_id"],
                                       "quote": text[max(0, m.start() - 30):m.end() + 50].strip()})
                         break  # one relation per verb occurrence
-    # Backup: co-occurrence within the same paragraph.
-    if not edges:
-        by_para = {}
-        for n in nodes:
-            by_para.setdefault((n["source_id"], n["paragraph_id"]), []).append(n)
-        for (sid, pid), ns in by_para.items():
-            for a in range(len(ns)):
-                for b in range(a + 1, len(ns)):
-                    edges.append({"id": "e%d" % len(edges), "source": ns[a]["id"],
-                                  "target": ns[b]["id"], "type": "co_occurs",
-                                  "direction": "undirected", "condition": "",
-                                  "source_id": sid, "paragraph_id": pid,
-                                  "quote": ns[a]["quote"][:60]})
+    # Co-occurrence is deliberately NOT exported as a relation: the task
+    # explicitly forbids treating co-occurrence as direct relational evidence.
     return edges
 
 
@@ -353,9 +414,12 @@ def run_queries(nodes, edges, papers):
         for n in nodes:
             labels.setdefault(n["label"].lower(), set()).add(n["source_id"])
         shared = [k for k, s in labels.items() if len(s) > 1]
-        queries.append({"query": "两篇论文共同出现的术语",
-                        "result_nodes": [n["id"] for n in nodes if n["label"].lower() in shared],
-                        "evidence": shared[:10]})
+        shared_nodes = [n for n in nodes if n["label"].lower() in shared]
+        queries.append({"query": "两篇论文共同出现的术语（仅为候选对齐，不自动合并）",
+                        "result_nodes": [n["id"] for n in shared_nodes],
+                        "evidence": [{"node": n["id"], "source_id": n["source_id"],
+                                      "paragraph_id": n["paragraph_id"], "quote": n["quote"]}
+                                     for n in shared_nodes[:10]]})
     return queries
 
 
@@ -394,19 +458,22 @@ def main(argv=None):
     with open(os.path.join(args.output, "graph.json"), "w", encoding="utf-8") as f:
         json.dump(graph, f, ensure_ascii=False, indent=2)
 
-    result = dict(contract)
+    result = contract_result(contract)
     result.update({
         "case_id": case.get("case_id"),
-        "status": "complete" if paras else "partial",
+        "status": "complete" if (paras and nodes and edges and len(queries) >= 3) else "partial",
         "sources": {"papers": [p["source_id"] for p in papers],
                     "paragraphs": len(paras)},
-        "uncertainty": [] if paras else ["no paragraph material detected under input"],
+        "uncertainty": ([] if paras else ["no paragraph material detected under input"])
+                       + ([] if edges else ["no directly evidenced relations; co-occurrence not exported"]),
         "change_log": ["built %d nodes / %d edges from %d paragraphs" %
                        (len(nodes), len(edges), len(paras)),
                        "executed %d queries with evidence" % len(queries)],
         "nodes": nodes,
         "edges": edges,
         "queries": queries,
+        "merges": graph["merges"],
+        "conflicts": graph["conflicts"],
     })
     with open(os.path.join(args.output, "result.json"), "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
