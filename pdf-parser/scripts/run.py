@@ -142,6 +142,50 @@ def pdf_to_text(pdf_path, out_dir, layout=False):
     return _read(txt_path), None
 
 
+def ocr_pdf(pdf_path, out_dir):
+    """OCR a PDF with no text layer using only actually available local tools."""
+    renderer = shutil.which("pdftoppm")
+    engine = shutil.which("tesseract")
+    if not renderer or not engine:
+        return "", "scanned PDF has no text layer; pdftoppm/tesseract OCR tools unavailable"
+    prefix = os.path.join(out_dir, "ocr-page")
+    try:
+        subprocess.run([renderer, "-r", "200", "-png", pdf_path, prefix],
+                       check=True, capture_output=True, timeout=240)
+    except Exception as e:
+        return "", "PDF rendering for OCR failed: %s" % e
+    images = sorted(os.path.join(out_dir, f) for f in os.listdir(out_dir)
+                    if f.startswith("ocr-page-") and f.lower().endswith(".png"))
+    if not images:
+        return "", "PDF rendering for OCR produced no page images"
+    lang = "eng"
+    try:
+        listed = subprocess.run([engine, "--list-langs"], capture_output=True,
+                                text=True, timeout=20)
+        langs = set((listed.stdout or "").splitlines())
+        if "eng" in langs and "chi_sim" in langs:
+            lang = "eng+chi_sim"
+    except Exception:
+        pass
+    pages = []
+    for image in images:
+        try:
+            p = subprocess.run([engine, image, "stdout", "-l", lang, "--psm", "3"],
+                               capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", timeout=120)
+        except Exception as e:
+            return "", "OCR failed for %s: %s" % (os.path.basename(image), e)
+        if p.returncode != 0:
+            return "", "OCR failed for %s: %s" % (os.path.basename(image), p.stderr[-300:])
+        pages.append(p.stdout)
+    raw = "\f".join(pages)
+    if not raw.strip():
+        return "", "OCR completed but produced no text"
+    with open(os.path.join(out_dir, "ocr.txt"), "w", encoding="utf-8") as f:
+        f.write(raw)
+    return raw, None
+
+
 def split_pages(raw):
     pages = re.split(r"\f", raw)
     return pages
@@ -425,25 +469,40 @@ def main(argv=None):
     pdfs = [p for f, p in files.items() if f.endswith(".pdf")]
     all_blocks = []
     errors = []
+    notes = []
+    used_ocr = False
     for pdf in pdfs:
+        ocr_current = False
         raw, err = pdf_to_text(pdf, args.work, layout=False)
-        if err:
-            errors.append({"file": os.path.basename(pdf), "error": err})
-            continue
+        if err or not re.sub(r"[\s\f]", "", raw):
+            ocr_raw, ocr_err = ocr_pdf(pdf, args.work)
+            if ocr_raw:
+                raw = ocr_raw
+                used_ocr = True
+                ocr_current = True
+                notes.append("%s: no usable text layer; OCR text requires character-level review" %
+                             os.path.basename(pdf))
+                err = None
+            else:
+                errors.append({"file": os.path.basename(pdf),
+                               "error": err or "no usable text layer", "ocr": ocr_err})
+                continue
         pdf_blocks = parse_raw_text(raw, os.path.basename(pdf))
         # A separate layout pass supplies table cells only. Replace a same-page
         # primary table or insert beside its caption instead of appending duplicates.
-        layout_raw, layout_err = pdf_to_text(pdf, args.work, layout=True)
         layout_tables = []
-        if not layout_err:
-            layout_tables = [b for b in parse_raw_text(layout_raw, os.path.basename(pdf))
-                             if b["type"] == "table"]
+        if not ocr_current:
+            layout_raw, layout_err = pdf_to_text(pdf, args.work, layout=True)
+            if not layout_err:
+                layout_tables = [b for b in parse_raw_text(layout_raw, os.path.basename(pdf))
+                                 if b["type"] == "table"]
         all_blocks.extend(merge_table_blocks(pdf_blocks, layout_tables))
 
-    # Fallback: text/markdown input without a PDF.
-    if not all_blocks:
+    # Text fallback is only for genuinely text-based cases, never a substitute
+    # for a failed/scanned PDF and never the task instructions themselves.
+    if not all_blocks and not pdfs:
         for f, p in files.items():
-            if f.endswith((".txt", ".md")):
+            if f.endswith((".txt", ".md")) and f != "task.md":
                 all_blocks.extend(parse_raw_text(_read(p), f))
                 break
 
@@ -475,6 +534,7 @@ def main(argv=None):
                         for t in sorted({b["type"] for b in all_blocks})},
         },
         "errors": errors,
+        "notes": notes,
     }
     with open(os.path.join(args.output, "parsed.json"), "w", encoding="utf-8") as f:
         json.dump(parsed, f, ensure_ascii=False, indent=2)
@@ -482,12 +542,13 @@ def main(argv=None):
     result = contract_result(contract)
     result.update({
         "case_id": case.get("case_id"),
-        "extraction_method": "pdftotext reading-order pass; separate layout pass for table cells",
-        "status": "complete" if all_blocks else "partial",
+        "extraction_method": ("pdftoppm + tesseract OCR" if used_ocr else
+                              "pdftotext reading-order pass; separate layout pass for table cells"),
+        "status": "complete" if all_blocks and not errors else "partial",
         "sources": {"pdfs": [os.path.basename(p) for p in pdfs],
                     "blocks": len(all_blocks)},
-        "uncertainty": errors if errors else ([] if all_blocks else
-                                              ["no PDF or text input found"]),
+        "uncertainty": (errors + notes) if (errors or notes) else ([] if all_blocks else
+                                              ["no PDF or eligible text input found"]),
         "change_log": ["extracted %d blocks across %d pages" %
                        (len(all_blocks), parsed["stats"]["pages"]),
                        "derived title, authors, abstract, section tree, and %d references"
