@@ -15,6 +15,7 @@ Usage:
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -232,13 +233,17 @@ def main(argv=None):
                 if clause in used_anno:
                     continue
                 subj, pred, obj = extract_spo(clause)
+                ident = "urn:np:" + hashlib.sha1(clause.encode("utf-8")).hexdigest()[:12]
                 nanopubs.append({
                     "id": "np%d" % len(nanopubs),
+                    "identifier": ident,
                     "assertion": {"subject": subj, "predicate": pred, "object": obj,
                                   "text": clause},
                     "evidence": {"quote": clause, "location": p["paragraph_id"]},
                     "provenance": meta,
-                    "confidence": "machine" if subj else "",
+                    "confidence": {"level": "medium" if (subj and obj) else "low",
+                                   "basis": "subject-predicate-object split" if subj
+                                            else "sentence-level fallback (no S-P-O)"},
                 })
 
     export = {
