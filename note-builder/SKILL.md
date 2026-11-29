@@ -1,58 +1,60 @@
 ---
 name: note-builder
-description: Turn a paper into structured, reusable notes: a paper card with the five core fields (research question, data, method, main findings, limitations) plus per-section notes, every note anchored to its source location (paragraph id / page) with a verbatim quote. The script reads the real material (JSON paragraphs, PDF, or text), splits sections deterministically, extracts anchors, and writes result.json echoing the task.md output_contract fields under /app/output. Use when a case provides a paper and asks for section-aligned summaries, a paper card, knowledge-point extraction, or anchor-linked notes. Do not use for graph building or reference management.
+description: Convert a real paper into section-aligned structured notes, a five-field paper card, searchable knowledge points, and paragraph/page/figure anchors with verbatim evidence. Use for literature summarization, research-question/data/method/findings/limitations extraction, or reusable paper notes. Do not use for knowledge graphs or citation renumbering.
 ---
 
-# Paper → fielded, anchor-linked notes
+# Paper → section-aligned, fielded, anchor-linked notes
 
-One command produces the notes. The script reads the paper and builds the
-structure; you (the agent) supply richer section summaries and card text via
-`annotations.json`, which the script merges and anchors.
+The installed skill is at `/skills/weekly-skill`. Execute the case; do not create
+another skill and never modify `/input`.
 
-## Procedure (minimal)
+## Required procedure
 
-1. Read `/input/case.json` and `/input/task.md` for `case_id` and the
-   `output_contract` fields. Identify the paper file under `/input`.
-2. (Optional) Write `/app/work/annotations.json` with `section_summaries`
-   (list of `{section, summary}`) and `card` (field name → `{text}`) for the
-   five fields.
+1. Read `/input/case.json` and `/input/task.md` for the requested fields, question
+   boundary and every `output_contract` field. Inspect the real paper under
+   `/input`; supported material includes paragraph JSON/JATS-like JSON, PDF, DOCX,
+   TXT, Markdown, and long text nested inside `case.json`.
+2. Read the paper section by section. Write `/app/work/annotations.json` with
+   semantic content rather than relying on extractive fallback sentences:
+   ```json
+   {"section_summaries":[{"section":"Results","summary":"faithful synthesis",
+     "purpose":"...","method":"...","result":"...","conclusion":"...",
+     "limitations":"..."}],
+    "card":{"research_question":{"text":"..."},"data":{"text":"..."},
+      "method":{"text":"..."},"findings":{"text":"..."},"limitations":{"text":"..."}},
+    "knowledge_points":[{"concept":"...","statement":"...","section":"Results",
+      "paragraph_id":"...","quote":"verbatim source span"}]}
+   ```
+   Use the paper's exact section names. Preserve conditions and negative or
+   inconclusive results; mark unreported fields instead of inventing them.
 3. Run:
+   ```bash
+   python /skills/weekly-skill/scripts/run.py --input /input --work /app/work --output /app/output
    ```
-   python scripts/run.py --input /input --work /app/work --output /app/output
-   ```
-4. Confirm `/app/output/notes.json` and `/app/output/result.json` exist.
+4. Open the generated notes and check that every key statement has the correct
+   anchor, all five card fields are populated or explicitly unreported, and the
+   section order matches the paper. If `diagnostics` reveals missing material,
+   revisit `/input` before finishing.
 
-## What run.py does (deterministic, verifiable)
+## Outputs
 
-- Reads JSON paragraphs, or runs `pdftotext` for a PDF, or reads `.txt`/`.md`.
-- Splits into sections by headings (Abstract/Methods/Results/… and numbered
-  headings), so notes follow the paper's own structure, not a generic template.
-- Builds the 5-field paper card; each field is anchored to a paragraph id with
-  a verbatim quote, and marked `uncertain` when the source section is absent.
-- Extracts key items (citation markers, numbers with units) per section.
-- Writes `notes.json` and `result.json`.
+- `notes.md`: editable, readable notes following the paper's own structure.
+- `notes.json`: title, abstract, five-field card, section notes and deduplicated
+  searchable knowledge points with anchors.
+- `result.json`: every original `output_contract` field plus `case_id`, status,
+  sources, uncertainty, change log, notes content and input diagnostics.
 
-## annotations.json (optional, illustrative)
+## Verification and limits
 
-```json
-{"section_summaries":[{"section":"Results","summary":"..."}],
- "card":{"research_question":{"text":"..."}}}
-```
+- Quotes must support the attached statement; a paraphrase and its source quote
+  are kept distinct. Do not merge conflicting findings into one conclusion.
+- The deterministic fallback only proposes candidate sentences and anchors; the
+  agent must supply the faithful synthesis for a complete result.
+- Scanned/encrypted PDFs, absent text layers, missing figures and unsupported
+  fields are explicitly partial; use the declared OCR tools when available and
+  never infer unreadable values.
 
-## Output under /app/output
+## Reusable resources
 
-- `notes.json` — paper card + section notes + stats.
-- `result.json` — `output_contract` fields + `case_id` + `status` + `sources`
-  + `uncertainty` + `change_log` + `paper_card` + `sections`.
-
-## Failure handling
-
-- No paper material → `status: partial`, flagged. Full tree in
-  `references/exception-handling.md`.
-
-## Resources
-
-- `references/note-fields.md`, `references/anchor-rules.md`,
-  `references/exception-handling.md`
-- `assets/note.schema.json`
-- `scripts/run.py`
+`references/` defines fields, anchor rules and exception handling;
+`assets/note.schema.json` documents the structured output.
