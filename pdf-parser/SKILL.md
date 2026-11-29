@@ -17,8 +17,11 @@ extraction; do not replace its output with a manually paraphrased article.
    python /skills/weekly-skill/scripts/run.py --input /input --work /app/work --output /app/output
    ```
    The script uses a normal `pdftotext` reading-order pass for prose and a second
-   `-layout` pass only for table cells. This avoids joining left/right columns on
-   the same physical line. Real PDF page numbers are retained.
+   `-layout` pass only for table cells. A same-page table is replaced rather than
+   duplicated; otherwise the layout table is inserted beside its caption. This
+   avoids joining left/right columns on the same physical line. Real PDF page
+   numbers are retained, and case-supplied title/authors/affiliations take
+   precedence over fragile first-page guesses.
 3. Inspect `document.md`, `parsed.json`, and `result.json`. Check title/authors/
    abstract, section hierarchy, reading order, captions, formula/reference blocks,
    and table `rows`. Short text repeated across pages is marked as a
