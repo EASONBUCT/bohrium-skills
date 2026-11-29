@@ -151,6 +151,55 @@ def first_blocks(blocks, n=8):
     return blocks[:n]
 
 
+def section_level(text):
+    m = re.match(r"^(\d+(?:\.\d+)*)\.?\s", text.strip())
+    if m:
+        return len(m.group(1).split("."))
+    return 1
+
+
+def extract_metadata(blocks):
+    """Derive title, authors, abstract, section tree, figures/tables/formulas/references."""
+    meta = {"title": "", "authors": "", "abstract": "", "sections": [],
+            "figures": [], "tables": [], "formulas": [], "references": []}
+    p1 = [b for b in blocks if b["page"] == 1]
+    for b in p1[:6]:
+        t = b["text"].strip()
+        if t and b["type"] not in ("caption", "reference", "formula", "table") and len(t) < 250:
+            meta["title"] = t
+            break
+    for b in p1[1:8]:
+        t = b["text"].strip()
+        if t and len(t) < 300 and re.search(
+                r"@|university|institute|department|school|college|equal contribution|"
+                r"co-first|^[A-Z][a-zA-Z'\-]+(?:,|\s[A-Z][a-zA-Z'\-]+)", t, re.I):
+            meta["authors"] = t
+            break
+    in_abs = False
+    for b in blocks:
+        if b["type"] == "heading" and re.match(r"^(Abstracts?|摘要)", b["text"], re.I):
+            in_abs = True
+            continue
+        if in_abs:
+            if b["type"] == "heading":
+                break
+            meta["abstract"] += " " + b["text"]
+    meta["abstract"] = meta["abstract"].strip()
+    for b in blocks:
+        if b["type"] == "caption":
+            target = meta["figures"] if re.match(r"^(Fig)", b["text"], re.I) else meta["tables"]
+            target.append({"text": b["text"], "page": b["page"], "block_id": b["block_id"]})
+        elif b["type"] == "formula":
+            meta["formulas"].append({"text": b["text"], "page": b["page"], "block_id": b["block_id"]})
+        elif b["type"] == "reference":
+            meta["references"].append({"text": b["text"], "page": b["page"], "block_id": b["block_id"]})
+    for b in blocks:
+        if b["type"] == "heading":
+            meta["sections"].append({"heading": b["text"], "level": section_level(b["text"]),
+                                     "page": b["page"], "block_id": b["block_id"]})
+    return meta
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", default="/input")
@@ -182,9 +231,18 @@ def main(argv=None):
                 all_blocks.extend(parse_raw_text(_read(p), f))
                 break
 
+    meta = extract_metadata(all_blocks)
     parsed = {
         "schema": "pdf-parser/v2",
         "source": [os.path.basename(p) for p in pdfs] or ["text-input"],
+        "title": meta["title"],
+        "authors": meta["authors"],
+        "abstract": meta["abstract"],
+        "sections": meta["sections"],
+        "figures": meta["figures"],
+        "tables": meta["tables"],
+        "formulas": meta["formulas"],
+        "references": meta["references"],
         "blocks": all_blocks,
         "stats": {
             "pages": len(set(b["page"] for b in all_blocks)),
@@ -206,7 +264,17 @@ def main(argv=None):
         "uncertainty": errors if errors else ([] if all_blocks else
                                               ["no PDF or text input found"]),
         "change_log": ["extracted %d blocks across %d pages" %
-                       (len(all_blocks), parsed["stats"]["pages"])],
+                       (len(all_blocks), parsed["stats"]["pages"]),
+                       "derived title, authors, abstract, section tree, and %d references"
+                       % len(meta["references"])],
+        "title": meta["title"],
+        "authors": meta["authors"],
+        "abstract": meta["abstract"],
+        "sections": meta["sections"],
+        "figures": meta["figures"],
+        "tables": meta["tables"],
+        "formulas": meta["formulas"],
+        "references": meta["references"],
         "blocks": all_blocks,
     })
     with open(os.path.join(args.output, "result.json"), "w", encoding="utf-8") as f:
