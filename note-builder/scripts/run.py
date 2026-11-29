@@ -226,6 +226,45 @@ def key_items(text):
     return items[:12]
 
 
+def split_sent(text):
+    return [s.strip() for s in re.split(r"(?<=[.!?。！？])\s+", text.strip()) if s.strip()]
+
+
+FIELD_PATTERNS = {
+    "research_question": [r"\?",
+                          r"\b(?:this paper|we|our work)\s+(?:address|aim|investigate|examine|explore|study|seek)\w*",
+                          r"\b(?:objective|goal|research question)s?\b"],
+    "data": [r"\b(?:dataset|corpus|benchmark|data ?set|database|samples?|participants?)\b",
+             r"\b\d+(?:\.\d+)?\s*(?:%|nm|°C|mm|kg|s|ms|mL|mol|Hz|GHz)\b"],
+    "method": [r"\b(?:method|model|approach|framework|algorithm|network|architecture)\b",
+               r"\b(?:we|this paper)\s+(?:propose|present|develop|design)"],
+    "findings": [r"\b(?:improve|outperform|achieve|increase|reduce|show|demonstrate|indicate)\w*\b",
+                 r"\b(?:results?|findings?)\b"],
+    "limitations": [r"\b(?:limit|limitation|shortcoming|drawback|future work|however|although|remains?)\b"],
+}
+
+
+def extract_field(paras, patterns):
+    """Return the best-matching sentence for a field, anchored to its source."""
+    for p in paras:
+        text = p["text"]
+        for pat in patterns:
+            if re.search(pat, text, re.I):
+                for s in split_sent(text):
+                    if re.search(pat, s, re.I):
+                        return {"text": s, "anchor": p["paragraph_id"], "quote": s[:140]}
+    return {"text": "", "anchor": None, "quote": ""}
+
+
+def extract_title(case, sections):
+    t = case.get("title") or case.get("paper_title") or case.get("name")
+    if isinstance(t, str) and t.strip():
+        return t.strip()
+    if sections and sections[0]["section"] != "(front)":
+        return sections[0]["section"]
+    return ""
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", default="/input")
@@ -245,54 +284,55 @@ def main(argv=None):
     paras = load_paragraphs(files)
     sections = split_sections(paras)
 
-    # Paper card: five fields, each anchored.
-    field_anchor = {}
+    # Paper card: five fields, each anchored to a matching sentence (with a
+    # section-based fallback so the card is never empty).
+    all_paras = [p for sec in sections for p in sec["paragraphs"]]
+    section_first = {}
     for sec in sections:
         name = sec["section"].lower()
         if "abstract" in name or "摘要" in name:
-            field_anchor.setdefault("research_question", sec["paragraphs"][0] if sec["paragraphs"] else None)
+            section_first.setdefault("research_question", sec["paragraphs"][0] if sec["paragraphs"] else None)
         elif "method" in name or "方法" in name:
-            field_anchor.setdefault("method", sec["paragraphs"][0] if sec["paragraphs"] else None)
+            section_first.setdefault("method", sec["paragraphs"][0] if sec["paragraphs"] else None)
         elif "result" in name or "结果" in name:
-            field_anchor.setdefault("findings", sec["paragraphs"][0] if sec["paragraphs"] else None)
+            section_first.setdefault("findings", sec["paragraphs"][0] if sec["paragraphs"] else None)
         elif "discussion" in name or "conclusion" in name or "结论" in name:
-            field_anchor.setdefault("limitations", sec["paragraphs"][0] if sec["paragraphs"] else None)
+            section_first.setdefault("limitations", sec["paragraphs"][0] if sec["paragraphs"] else None)
 
     def field_note(fname, label):
-        p = field_anchor.get(fname)
-        if not p:
-            return {"field": label, "text": "", "anchor": None, "quote": "",
-                    "uncertain": True}
-        return {"field": label, "text": p["text"], "anchor": p["paragraph_id"],
-                "quote": p["text"][:120], "uncertain": False}
+        r = extract_field(all_paras, FIELD_PATTERNS.get(fname, []))
+        if r["text"]:
+            return {"field": label, "text": r["text"], "anchor": r["anchor"],
+                    "quote": r["quote"], "uncertain": False}
+        p = section_first.get(fname)
+        if p:
+            return {"field": label, "text": p["text"], "anchor": p["paragraph_id"],
+                    "quote": p["text"][:140], "uncertain": False}
+        return {"field": label, "text": "", "anchor": None, "quote": "",
+                "uncertain": True}
 
     card = {
         "research_question": field_note("research_question", "研究问题"),
-        "data": field_note(None, "数据"),
+        "data": field_note("data", "数据"),
         "method": field_note("method", "方法"),
         "findings": field_note("findings", "主要发现"),
         "limitations": field_note("limitations", "局限"),
     }
-    # data: find numbers/units in methods/results as a deterministic fallback
-    data_quote = ""
-    data_anchor = None
+
+    title = extract_title(case, sections)
+    abstract = ""
     for sec in sections:
-        for p in sec["paragraphs"]:
-            if re.search(r"\b\d+(?:\.\d+)?\s*(?:%|nm|°C|mm|kg|s|ms|mL|mol|Hz|GHz)\b", p["text"]):
-                data_quote = p["text"][:120]
-                data_anchor = p["paragraph_id"]
-                break
-        if data_anchor:
+        if "abstract" in sec["section"].lower() or "摘要" in sec["section"]:
+            abstract = " ".join(p["text"] for p in sec["paragraphs"])
             break
-    card["data"] = {"field": "数据", "text": data_quote, "anchor": data_anchor,
-                    "quote": data_quote, "uncertain": not bool(data_anchor)}
 
     section_notes = []
     for sec in sections:
         body = " ".join(p["text"] for p in sec["paragraphs"])
+        topic = " ".join(split_sent(body)[:2])[:300]
         section_notes.append({
             "section": sec["section"],
-            "summary": body[:300],
+            "summary": topic,
             "anchor": sec["paragraphs"][0]["paragraph_id"] if sec["paragraphs"] else None,
             "key_items": key_items(body),
             "uncertain": False,
@@ -309,6 +349,8 @@ def main(argv=None):
 
     notes = {
         "schema": "note-builder/v2",
+        "title": title,
+        "abstract": abstract,
         "paper_card": card,
         "sections": section_notes,
         "stats": {"paragraphs": len(paras), "sections": len(section_notes)},
@@ -324,6 +366,8 @@ def main(argv=None):
         "uncertainty": [] if paras else ["no paper material detected under input"],
         "change_log": ["built %d sections and a 5-field paper card from %d paragraphs"
                        % (len(section_notes), len(paras))],
+        "title": title,
+        "abstract": abstract,
         "paper_card": card,
         "sections": section_notes,
     })
