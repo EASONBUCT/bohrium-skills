@@ -46,39 +46,91 @@ def _loadj(p):
         return None
 
 
+def _balanced_json(text, start):
+    pairs = {"{": "}", "[": "]"}
+    opening = text[start]
+    stack, quoted, escaped = [pairs[opening]], False, False
+    for i in range(start + 1, len(text)):
+        ch = text[i]
+        if quoted:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                quoted = False
+            continue
+        if ch == '"':
+            quoted = True
+        elif ch in pairs:
+            stack.append(pairs[ch])
+        elif stack and ch == stack[-1]:
+            stack.pop()
+            if not stack:
+                return text[start:i + 1]
+    return None
+
+
 def contract_from(files, case):
-    c = dict(case.get("output_contract") or {}) if isinstance(case, dict) else {}
+    c = {}
+    raw = case.get("output_contract") if isinstance(case, dict) else None
+    if isinstance(raw, dict):
+        c.update(raw)
     md = _read(files.get("task.md", ""))
-    for m in re.finditer(r'"output_contract"\s*:\s*(\{.*?\})', md, re.S):
-        try:
-            d = json.loads(m.group(1))
-            if isinstance(d, dict):
-                c.update(d)
-        except Exception:
-            pass
-    for m in re.finditer(r'```json\s*(\{.*?\})\s*```', md, re.S):
-        try:
-            d = json.loads(m.group(1))
-            if isinstance(d, dict):
-                for k, v in d.items():
-                    c.setdefault(k, v)
-        except Exception:
-            pass
+    assigned = []
+    for m in re.finditer(r'"output_contract"\s*:\s*', md):
+        start = m.end()
+        if start < len(md) and md[start] in "[{":
+            frag = _balanced_json(md, start)
+            try:
+                d = json.loads(frag) if frag else None
+                if isinstance(d, dict):
+                    assigned.append(d)
+            except Exception:
+                pass
+    for d in assigned:
+        c.update(d)
+    if not assigned:
+        for m in re.finditer(r'```json\s*(.*?)```', md, re.S):
+            try:
+                d = json.loads(m.group(1))
+                if isinstance(d, dict):
+                    c.update(d.get("output_contract") if isinstance(d.get("output_contract"), dict) else d)
+            except Exception:
+                pass
     return c
 
 
-def pdf_to_text(pdf_path, out_dir):
-    """Return per-page text using pdftotext -layout."""
-    txt_path = os.path.join(out_dir, "extracted.txt")
+def contract_result(contract):
+    c = contract if isinstance(contract, dict) else {}
+    props = c.get("properties")
+    if isinstance(props, dict):
+        out = {}
+        for key, spec in props.items():
+            typ = spec.get("type") if isinstance(spec, dict) else None
+            out[key] = [] if typ == "array" else ({} if typ == "object" else None)
+    else:
+        out = dict(c)
+    if isinstance(c.get("required"), list):
+        for key in c["required"]:
+            out.setdefault(key, None)
+    return out
+
+
+def pdf_to_text(pdf_path, out_dir, layout=False):
+    """Return per-page text. Default mode preserves reading order; -layout is
+    reserved for table geometry because it can interleave multi-column prose."""
+    txt_path = os.path.join(out_dir, "layout.txt" if layout else "reading.txt")
     tool = shutil.which("pdftotext") or "/usr/bin/pdftotext"
     if not tool and os.name == "nt":
         tool = "pdftotext"
+    cmd = [tool] + (["-layout"] if layout else []) + [pdf_path, txt_path]
     try:
-        subprocess.run([tool, "-layout", pdf_path, txt_path],
-                       check=True, capture_output=True, timeout=120)
+        subprocess.run(cmd, check=True, capture_output=True, timeout=120)
     except Exception:
         try:
-            subprocess.run([tool, pdf_path, txt_path],
+            # Last-resort raw stream extraction if the primary mode fails.
+            subprocess.run([tool, "-raw", pdf_path, txt_path],
                            check=True, capture_output=True, timeout=120)
         except Exception as e:
             return "", str(e)
@@ -131,11 +183,16 @@ def parse_raw_text(raw, source):
             if is_table(cur):
                 text = " | ".join(ln.strip() for ln in cur)
                 btype = "table"
+                rows = [re.split(r"\s{2,}", ln.strip()) for ln in cur if ln.strip()]
             else:
                 text = " ".join(ln.strip() for ln in cur).strip()
                 btype = classify_block(text)
+                rows = None
             if text:
-                blocks.append({"block_id": "b%d" % bid, "page": pno, "type": btype, "text": text})
+                block = {"block_id": "b%d" % bid, "page": pno, "type": btype, "text": text}
+                if rows:
+                    block["rows"] = rows
+                blocks.append(block)
                 bid += 1
             cur.clear()
         for ln in lines:
@@ -149,6 +206,45 @@ def parse_raw_text(raw, source):
 
 def first_blocks(blocks, n=8):
     return blocks[:n]
+
+
+def mark_running_headers(blocks):
+    """Mark short text repeated on multiple pages as header/footer candidates."""
+    pages_by_text = {}
+    for b in blocks:
+        if b["type"] == "paragraph" and 0 < len(b["text"]) < 140:
+            key = re.sub(r"\d+", "#", b["text"].strip().lower())
+            pages_by_text.setdefault(key, set()).add(b["page"])
+    for b in blocks:
+        key = re.sub(r"\d+", "#", b["text"].strip().lower())
+        if b["type"] == "paragraph" and len(pages_by_text.get(key, ())) >= 2:
+            b["type"] = "header_footer"
+    return blocks
+
+
+def document_markdown(blocks):
+    """Editable reading-order document with real table rows."""
+    lines = []
+    for b in blocks:
+        if b["type"] == "header_footer":
+            continue
+        text = b["text"].strip()
+        if not text:
+            continue
+        if b["type"] == "heading":
+            lines.extend(["## " + text, ""])
+        elif b["type"] == "table" and b.get("rows"):
+            rows = [[c.replace("|", "\\|") for c in row] for row in b["rows"]]
+            width = max(len(r) for r in rows)
+            rows = [r + [""] * (width - len(r)) for r in rows]
+            lines.append("| " + " | ".join(rows[0]) + " |")
+            lines.append("| " + " | ".join(["---"] * width) + " |")
+            for row in rows[1:]:
+                lines.append("| " + " | ".join(row) + " |")
+            lines.append("")
+        else:
+            lines.extend([text, ""])
+    return "\n".join(lines)
 
 
 def section_level(text):
@@ -218,11 +314,19 @@ def main(argv=None):
     all_blocks = []
     errors = []
     for pdf in pdfs:
-        raw, err = pdf_to_text(pdf, args.work)
+        raw, err = pdf_to_text(pdf, args.work, layout=False)
         if err:
             errors.append({"file": os.path.basename(pdf), "error": err})
             continue
         all_blocks.extend(parse_raw_text(raw, os.path.basename(pdf)))
+        # A separate layout pass supplies table cells only; its prose is not
+        # appended, avoiding duplicate or column-interleaved paragraphs.
+        layout_raw, layout_err = pdf_to_text(pdf, args.work, layout=True)
+        if not layout_err:
+            for block in parse_raw_text(layout_raw, os.path.basename(pdf)):
+                if block["type"] == "table":
+                    block["block_id"] = "b%d" % len(all_blocks)
+                    all_blocks.append(block)
 
     # Fallback: text/markdown input without a PDF.
     if not all_blocks:
@@ -231,7 +335,12 @@ def main(argv=None):
                 all_blocks.extend(parse_raw_text(_read(p), f))
                 break
 
+    all_blocks = mark_running_headers(all_blocks)
     meta = extract_metadata(all_blocks)
+    table_data = [{"block_id": b["block_id"], "page": b["page"], "rows": b.get("rows", [])}
+                  for b in all_blocks if b["type"] == "table"]
+    with open(os.path.join(args.output, "document.md"), "w", encoding="utf-8") as f:
+        f.write(document_markdown(all_blocks))
     parsed = {
         "schema": "pdf-parser/v2",
         "source": [os.path.basename(p) for p in pdfs] or ["text-input"],
@@ -241,6 +350,7 @@ def main(argv=None):
         "sections": meta["sections"],
         "figures": meta["figures"],
         "tables": meta["tables"],
+        "table_data": table_data,
         "formulas": meta["formulas"],
         "references": meta["references"],
         "blocks": all_blocks,
@@ -255,9 +365,10 @@ def main(argv=None):
     with open(os.path.join(args.output, "parsed.json"), "w", encoding="utf-8") as f:
         json.dump(parsed, f, ensure_ascii=False, indent=2)
 
-    result = dict(contract)
+    result = contract_result(contract)
     result.update({
         "case_id": case.get("case_id"),
+        "extraction_method": "pdftotext reading-order pass; separate layout pass for table cells",
         "status": "complete" if all_blocks else "partial",
         "sources": {"pdfs": [os.path.basename(p) for p in pdfs],
                     "blocks": len(all_blocks)},
@@ -273,6 +384,7 @@ def main(argv=None):
         "sections": meta["sections"],
         "figures": meta["figures"],
         "tables": meta["tables"],
+        "table_data": table_data,
         "formulas": meta["formulas"],
         "references": meta["references"],
         "blocks": all_blocks,
