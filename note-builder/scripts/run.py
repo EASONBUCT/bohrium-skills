@@ -48,6 +48,33 @@ def _loadj(p):
         return None
 
 
+def read_docx(path):
+    """Extract paragraph text from a .docx (a zip holding word/document.xml)."""
+    try:
+        import zipfile
+        with zipfile.ZipFile(path) as z:
+            xml = z.read("word/document.xml").decode("utf-8", errors="replace")
+        paras = re.findall(r"<w:p[ >].*?</w:p>", xml, re.S)
+        out = []
+        for p in paras:
+            texts = re.findall(r"<w:t[^>]*>(.*?)</w:t>", p, re.S)
+            out.append("".join(texts))
+        return "\n\n".join(out)
+    except Exception:
+        return ""
+
+
+def walk_strings(obj, out):
+    if isinstance(obj, str):
+        out.append(obj)
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            walk_strings(v, out)
+    elif isinstance(obj, list):
+        for v in obj:
+            walk_strings(v, out)
+
+
 def contract_from(files, case):
     c = dict(case.get("output_contract") or {}) if isinstance(case, dict) else {}
     md = _read(files.get("task.md", ""))
@@ -180,6 +207,29 @@ def load_paragraphs(files):
             if out:
                 return out
             break
+    # 3b. docx
+    for fname, path in files.items():
+        if fname.endswith(".docx"):
+            raw = read_docx(path)
+            out = []
+            for i, blk in enumerate(re.split(r"\n\s*\n", raw)):
+                if blk.strip():
+                    out.append({"paragraph_id": "p%d" % i, "text": blk.strip()})
+            if out:
+                return out
+            break
+    # 3c. case.json embedded long strings
+    if isinstance(case := _loadj(files.get("case.json", "")), dict):
+        strs = []
+        walk_strings(case, strs)
+        for s in strs:
+            if len(s) > 200:
+                out = []
+                for i, blk in enumerate(re.split(r"\n\s*\n", s)):
+                    if blk.strip():
+                        out.append({"paragraph_id": "case-p%d" % i, "text": blk.strip()})
+                if len(out) >= 2:
+                    return out
     # 4. txt/md
     for fname, path in files.items():
         if fname.endswith((".txt", ".md")):
@@ -199,14 +249,23 @@ def args_out_tmp():
 
 
 def split_sections(paras):
-    """Group paragraphs into sections by heading."""
+    """Group paragraphs into sections by heading; split inline 'Heading\nbody' blocks."""
     sections = []
     cur = None
     for p in paras:
-        if HEAD_RE.match(p["text"].strip()):
+        text = p["text"].strip()
+        lines = text.split("\n", 1)
+        if HEAD_RE.match(lines[0].strip()) and len(lines[0].strip()) < 60:
             if cur:
                 sections.append(cur)
-            cur = {"section": p["text"].strip(), "paragraphs": [p]}
+            cur = {"section": lines[0].strip(), "paragraphs": [p]}
+            if len(lines) > 1 and lines[1].strip():
+                cur["paragraphs"].append({"paragraph_id": p["paragraph_id"],
+                                          "text": lines[1].strip()})
+        elif HEAD_RE.match(text):
+            if cur:
+                sections.append(cur)
+            cur = {"section": text, "paragraphs": [p]}
         else:
             if cur is None:
                 cur = {"section": "(front)", "paragraphs": []}
@@ -370,6 +429,10 @@ def main(argv=None):
         "abstract": abstract,
         "paper_card": card,
         "sections": section_notes,
+        "diagnostics": {
+            "input_files": sorted(files.keys()),
+            "case_json_keys": sorted(case.keys()) if isinstance(case, dict) else [],
+        },
     })
     with open(os.path.join(args.output, "result.json"), "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
