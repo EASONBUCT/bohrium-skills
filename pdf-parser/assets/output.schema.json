@@ -1,75 +1,74 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "PdfParseOutput",
-  "description": "Structured parse produced by scripts/parse_pdf.py",
+  "title": "PdfParserParsedOutput",
+  "description": "Machine-readable parsed.json produced by scripts/run.py. Additional task-specific fields may occur in result.json.",
   "type": "object",
-  "required": ["source", "parser", "num_pages", "blocks"],
+  "required": ["source", "blocks", "table_data", "stats", "errors", "notes"],
   "properties": {
-    "source": {"type": "string"},
-    "parser": {"type": "string"},
-    "has_text_layer": {"type": "boolean"},
-    "num_pages": {"type": "integer"},
-    "uncertainty": {"type": "array", "items": {"type": "string"}},
+    "schema": {"const": "pdf-parser/v2"},
+    "source": {"type": "array", "items": {"type": "string"}},
+    "title": {"type": "string"},
+    "authors": {"type": "string"},
+    "affiliations": {"type": "string"},
+    "abstract": {"type": "string"},
+    "sections": {"type": "array", "items": {"type": "object"}},
+    "figures": {"type": "array", "items": {"type": "object"}},
+    "tables": {"type": "array", "items": {"type": "object"}},
+    "formulas": {"type": "array", "items": {"type": "object"}},
+    "references": {"type": "array", "items": {"type": "object"}},
+    "footnotes": {"type": "array", "items": {"type": "object"}},
     "blocks": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "type", "text", "page", "bbox"],
+        "required": ["block_id", "type", "text", "page"],
         "properties": {
-          "id": {"type": "string"},
-          "type": {"enum": ["title", "heading", "paragraph", "caption", "equation", "table", "reference", "margin", "empty"]},
+          "block_id": {"type": "string"},
+          "source": {"type": "string"},
+          "type": {"enum": ["heading", "paragraph", "caption", "table", "reference", "footnote", "formula", "header_footer"]},
           "text": {"type": "string"},
-          "page": {"type": "integer"},
-          "bbox": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
-          "order": {"type": "integer"}
+          "page": {"type": "integer", "minimum": 1},
+          "pages": {"type": "array", "items": {"type": "integer", "minimum": 1}},
+          "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
+          "extraction": {"type": "string"},
+          "uncertainty": {"type": "string"},
+          "continuation_provenance": {"type": "object"}
         }
       }
     },
-    "sections": {
+    "table_data": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "level", "title", "page"],
+        "required": ["block_id", "page", "rows"],
         "properties": {
-          "id": {"type": "string"},
-          "level": {"type": "integer"},
-          "title": {"type": "string"},
-          "page": {"type": "integer"},
-          "bbox": {"type": "array", "items": {"type": "number"}}
+          "block_id": {"type": "string"},
+          "source": {"type": "string"},
+          "page": {"type": "integer", "minimum": 1},
+          "pages": {"type": "array", "items": {"type": "integer", "minimum": 1}},
+          "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
+          "header_rows": {"type": "integer", "minimum": 1},
+          "header_confidence": {"enum": ["high", "unresolved"]},
+          "header_method": {"type": "string"},
+          "merged_headers": {"type": "array", "items": {"type": "object"}},
+          "column_paths": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
+          "continuation_provenance": {"type": "object"},
+          "uncertainty": {"type": "array", "items": {"type": "string"}}
         }
       }
     },
-    "tables": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["id", "page"],
-        "properties": {
-          "id": {"type": "string"},
-          "page": {"type": "integer"},
-          "bbox": {"type": "array", "items": {"type": "number"}},
-          "grid": {
-            "type": "object",
-            "properties": {
-              "columns": {"type": "integer"},
-              "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}}
-            }
-          },
-          "kind": {"enum": ["text", "image"]}
-        }
+    "stats": {
+      "type": "object",
+      "required": ["pages", "blocks", "by_type"],
+      "properties": {
+        "pages": {"type": "integer", "minimum": 0},
+        "blocks": {"type": "integer", "minimum": 0},
+        "by_type": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}}
       }
     },
-    "figures": {
-      "type": "array",
-      "items": {"type": "object", "properties": {"id": {"type": "string"}, "caption": {"type": "string"}, "page": {"type": "integer"}}}
-    },
-    "equations": {
-      "type": "array",
-      "items": {"type": "object", "properties": {"id": {"type": "string"}, "text": {"type": "string"}, "page": {"type": "integer"}}}
-    },
-    "references": {
-      "type": "array",
-      "items": {"type": "object", "properties": {"id": {"type": "string"}, "text": {"type": "string"}, "page": {"type": "integer"}}}
-    }
+    "reading_order_audit": {"type": "array", "items": {"type": "object"}},
+    "ocr_audit": {"type": "array", "items": {"type": "object"}},
+    "errors": {"type": "array", "items": {"type": "object"}},
+    "notes": {"type": "array", "items": {"type": "string"}}
   }
 }
