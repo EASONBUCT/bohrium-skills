@@ -26,9 +26,11 @@ extraction; do not replace its output with a manually paraphrased article.
    abstract, section hierarchy, reading order, captions, formula/reference blocks,
    and table `rows`. Short text repeated across pages is marked as a
    `header_footer` candidate rather than silently mixed into the body.
-4. For an empty extraction or a scanned PDF, use the declared PDF rendering/OCR
-   tools, record OCR uncertainty, and rerun with the real derived text if the case
-   permits. Never invent text, table cells, formula symbols or page positions.
+4. If the PDF has no usable text layer, the script attempts real OCR only when
+   `pdftoppm` and `tesseract` are both available. OCR text is marked for
+   character-level review. If OCR is unavailable or fails, the result is partial;
+   `/input/task.md` is never substituted for paper content. Never invent text,
+   table cells, formula symbols or page positions.
 
 ## Outputs
 
@@ -51,3 +53,11 @@ extraction; do not replace its output with a manually paraphrased article.
 
 `references/` documents reading order, structure, tables and exceptions;
 `assets/output.schema.json` describes the machine-readable parse.
+
+## Minimal synthetic example (illustrative, not a formal case)
+
+Place a one-page text PDF containing `1 Introduction`, one paragraph, and a
+three-row numeric table under `/input`, then run the command above. The expected
+artifacts are `document.md`, `parsed.json`, and `result.json`; the table has a
+`rows` array and every block has a real page and block ID. A blank image-only PDF
+without OCR tools must instead return `partial` with an OCR uncertainty.
