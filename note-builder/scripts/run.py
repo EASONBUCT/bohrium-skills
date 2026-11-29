@@ -75,25 +75,75 @@ def walk_strings(obj, out):
             walk_strings(v, out)
 
 
+def _balanced_json(text, start):
+    pairs = {"{": "}", "[": "]"}
+    opening = text[start]
+    stack, quoted, escaped = [pairs[opening]], False, False
+    for i in range(start + 1, len(text)):
+        ch = text[i]
+        if quoted:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                quoted = False
+            continue
+        if ch == '"':
+            quoted = True
+        elif ch in pairs:
+            stack.append(pairs[ch])
+        elif stack and ch == stack[-1]:
+            stack.pop()
+            if not stack:
+                return text[start:i + 1]
+    return None
+
+
 def contract_from(files, case):
-    c = dict(case.get("output_contract") or {}) if isinstance(case, dict) else {}
+    c = {}
+    raw = case.get("output_contract") if isinstance(case, dict) else None
+    if isinstance(raw, dict):
+        c.update(raw)
     md = _read(files.get("task.md", ""))
-    for m in re.finditer(r'"output_contract"\s*:\s*(\{.*?\})', md, re.S):
-        try:
-            d = json.loads(m.group(1))
-            if isinstance(d, dict):
-                c.update(d)
-        except Exception:
-            pass
-    for m in re.finditer(r'```json\s*(\{.*?\})\s*```', md, re.S):
-        try:
-            d = json.loads(m.group(1))
-            if isinstance(d, dict):
-                for k, v in d.items():
-                    c.setdefault(k, v)
-        except Exception:
-            pass
+    assigned = []
+    for m in re.finditer(r'"output_contract"\s*:\s*', md):
+        start = m.end()
+        if start < len(md) and md[start] in "[{":
+            frag = _balanced_json(md, start)
+            try:
+                d = json.loads(frag) if frag else None
+                if isinstance(d, dict):
+                    assigned.append(d)
+            except Exception:
+                pass
+    for d in assigned:
+        c.update(d)
+    if not assigned:
+        for m in re.finditer(r'```json\s*(.*?)```', md, re.S):
+            try:
+                d = json.loads(m.group(1))
+                if isinstance(d, dict):
+                    c.update(d.get("output_contract") if isinstance(d.get("output_contract"), dict) else d)
+            except Exception:
+                pass
     return c
+
+
+def contract_result(contract):
+    c = contract if isinstance(contract, dict) else {}
+    props = c.get("properties")
+    if isinstance(props, dict):
+        out = {}
+        for key, spec in props.items():
+            typ = spec.get("type") if isinstance(spec, dict) else None
+            out[key] = [] if typ == "array" else ({} if typ == "object" else None)
+    else:
+        out = dict(c)
+    if isinstance(c.get("required"), list):
+        for key in c["required"]:
+            out.setdefault(key, None)
+    return out
 
 
 HEAD_RE = re.compile(
@@ -289,6 +339,15 @@ def split_sent(text):
     return [s.strip() for s in re.split(r"(?<=[.!?。！？])\s+", text.strip()) if s.strip()]
 
 
+def drop_heading(text):
+    """Remove an inline section heading prefix while retaining the body verbatim."""
+    text = (text or "").strip()
+    lines = text.split("\n", 1)
+    if len(lines) == 2 and HEAD_RE.match(lines[0].strip()) and len(lines[0].strip()) < 60:
+        return lines[1].strip()
+    return "" if HEAD_RE.match(text) and len(text) < 60 else text
+
+
 FIELD_PATTERNS = {
     "research_question": [r"\?",
                           r"\b(?:this paper|we|our work)\s+(?:address|aim|investigate|examine|explore|study|seek)\w*",
@@ -322,6 +381,35 @@ def extract_title(case, sections):
     if sections and sections[0]["section"] != "(front)":
         return sections[0]["section"]
     return ""
+
+
+def render_notes(title, abstract, card, sections, knowledge_points):
+    """Human-readable, editable note that mirrors the paper's own structure."""
+    lines = ["# " + (title or "Structured paper notes"), ""]
+    if abstract:
+        lines.extend(["## Abstract", "", abstract, ""])
+    lines.extend(["## Paper card", ""])
+    for key, item in card.items():
+        lines.append("- **%s**: %s (anchor: %s)" %
+                     (item.get("field", key), item.get("text") or "Not reported",
+                      item.get("anchor") or "unavailable"))
+    lines.append("")
+    for sn in sections:
+        lines.extend(["## " + sn["section"], "", sn.get("summary", ""), ""])
+        for key in ("purpose", "method", "result", "conclusion", "limitations"):
+            if sn.get(key):
+                lines.append("- **%s**: %s" % (key, sn[key]))
+        if sn.get("key_items"):
+            lines.append("- **Key items**: " + ", ".join(sn["key_items"]))
+        lines.append("- **Anchor**: %s" % (sn.get("anchor") or "unavailable"))
+        lines.append("")
+    if knowledge_points:
+        lines.extend(["## Searchable knowledge points", ""])
+        for kp in knowledge_points:
+            lines.append("- **%s** — %s (anchor: %s)" %
+                         (kp.get("concept", ""), kp.get("statement", ""),
+                          kp.get("anchor") or "unavailable"))
+    return "\n".join(lines).strip() + "\n"
 
 
 def main(argv=None):
@@ -361,12 +449,14 @@ def main(argv=None):
     def field_note(fname, label):
         r = extract_field(all_paras, FIELD_PATTERNS.get(fname, []))
         if r["text"]:
-            return {"field": label, "text": r["text"], "anchor": r["anchor"],
+            text = drop_heading(r["text"])
+            return {"field": label, "text": text, "anchor": r["anchor"],
                     "quote": r["quote"], "uncertain": False}
         p = section_first.get(fname)
         if p:
-            return {"field": label, "text": p["text"], "anchor": p["paragraph_id"],
-                    "quote": p["text"][:140], "uncertain": False}
+            text = drop_heading(p["text"])
+            return {"field": label, "text": text, "anchor": p["paragraph_id"],
+                    "quote": text[:140], "uncertain": False}
         return {"field": label, "text": "", "anchor": None, "quote": "",
                 "uncertain": True}
 
@@ -382,12 +472,12 @@ def main(argv=None):
     abstract = ""
     for sec in sections:
         if "abstract" in sec["section"].lower() or "摘要" in sec["section"]:
-            abstract = " ".join(p["text"] for p in sec["paragraphs"])
+            abstract = " ".join(drop_heading(p["text"]) for p in sec["paragraphs"]).strip()
             break
 
     section_notes = []
     for sec in sections:
-        body = " ".join(p["text"] for p in sec["paragraphs"])
+        body = " ".join(drop_heading(p["text"]) for p in sec["paragraphs"]).strip()
         topic = " ".join(split_sent(body)[:2])[:300]
         section_notes.append({
             "section": sec["section"],
@@ -397,14 +487,53 @@ def main(argv=None):
             "uncertain": False,
         })
 
-    # Merge agent summaries if provided.
+    # Merge agent understanding by section name, not by list position.
     anno = annotations if isinstance(annotations, dict) else {}
-    for sn, extra in zip(section_notes, anno.get("section_summaries", []) or []):
-        if isinstance(extra, dict) and extra.get("summary"):
-            sn["summary"] = extra["summary"]
+    extras = anno.get("section_summaries", []) or []
+    by_name = {str(x.get("section", "")).strip().lower(): x for x in extras
+               if isinstance(x, dict) and x.get("section")}
+    for i, sn in enumerate(section_notes):
+        extra = by_name.get(sn["section"].strip().lower())
+        if extra is None and i < len(extras) and isinstance(extras[i], dict):
+            extra = extras[i]
+        if not extra:
+            continue
+        for key in ("summary", "purpose", "method", "result", "conclusion", "limitations"):
+            if extra.get(key):
+                sn[key] = extra[key]
     for fname, extra in (anno.get("card") or {}).items():
         if fname in card and isinstance(extra, dict) and extra.get("text"):
             card[fname].update(extra)
+
+    # Searchable, deduplicated knowledge points with source anchors.
+    knowledge_points = []
+    for kp in anno.get("knowledge_points", []) or []:
+        if not isinstance(kp, dict):
+            continue
+        concept = kp.get("concept") or kp.get("term") or ""
+        statement = kp.get("statement") or kp.get("note") or ""
+        if concept and statement:
+            knowledge_points.append({"concept": concept, "statement": statement,
+                                     "section": kp.get("section", ""),
+                                     "anchor": kp.get("paragraph_id", kp.get("anchor")),
+                                     "quote": kp.get("quote", "")})
+    if not knowledge_points:
+        for sn in section_notes:
+            for item in sn.get("key_items", []):
+                knowledge_points.append({"concept": item, "statement": sn["summary"],
+                                         "section": sn["section"], "anchor": sn["anchor"],
+                                         "quote": sn["summary"][:140]})
+    deduped_kp = []
+    seen_kp = set()
+    for kp in knowledge_points:
+        key = (kp["concept"].lower(), kp["statement"].lower())
+        if key not in seen_kp:
+            seen_kp.add(key)
+            deduped_kp.append(kp)
+    knowledge_points = deduped_kp
+
+    with open(os.path.join(args.output, "notes.md"), "w", encoding="utf-8") as f:
+        f.write(render_notes(title, abstract, card, section_notes, knowledge_points))
 
     notes = {
         "schema": "note-builder/v2",
@@ -412,15 +541,18 @@ def main(argv=None):
         "abstract": abstract,
         "paper_card": card,
         "sections": section_notes,
-        "stats": {"paragraphs": len(paras), "sections": len(section_notes)},
+        "knowledge_points": knowledge_points,
+        "stats": {"paragraphs": len(paras), "sections": len(section_notes),
+                  "knowledge_points": len(knowledge_points)},
     }
     with open(os.path.join(args.output, "notes.json"), "w", encoding="utf-8") as f:
         json.dump(notes, f, ensure_ascii=False, indent=2)
 
-    result = dict(contract)
+    result = contract_result(contract)
     result.update({
         "case_id": case.get("case_id"),
-        "status": "complete" if paras else "partial",
+        "status": "complete" if (paras and knowledge_points and
+                                  all(v.get("text") for v in card.values())) else "partial",
         "sources": {"paragraphs": len(paras), "sections": len(section_notes)},
         "uncertainty": [] if paras else ["no paper material detected under input"],
         "change_log": ["built %d sections and a 5-field paper card from %d paragraphs"
@@ -429,6 +561,8 @@ def main(argv=None):
         "abstract": abstract,
         "paper_card": card,
         "sections": section_notes,
+        "knowledge_points": knowledge_points,
+        "notes_file": "notes.md",
         "diagnostics": {
             "input_files": sorted(files.keys()),
             "case_json_keys": sorted(case.keys()) if isinstance(case, dict) else [],
