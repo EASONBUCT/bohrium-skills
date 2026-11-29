@@ -20,6 +20,11 @@ import shutil
 import subprocess
 import sys
 
+HEAD_RE = re.compile(
+    r"^(?:Abstracts?|摘要|Introductions?|Related Work|Methods?|Experiments?|Results?|"
+    r"Discussions?|Conclusions?|References|附录|致谢|参考文献|引言|相关工作|方法|实验|结果|讨论|结论)\b",
+    re.I)
+
 
 def discover(root):
     out = {}
@@ -148,42 +153,91 @@ def classify_block(text):
         return "empty"
     if re.match(r"^(Fig(ure)?\.?|Table|Tab\.)\s", t, re.I):
         return "caption"
-    if re.match(r"^(Abstracts?|摘要|Introductions?|Related Work|Methods?|Experiments?|Results?|Discussions?|Conclusions?|References|附录|致谢|参考文献|引言|相关工作|方法|实验|结果|讨论|结论)\b", t, re.I):
-        return "heading"
+    named = re.match(r"^(Abstracts?|摘要|Introductions?|Related Work|Methods?|Experiments?|Results?|Discussions?|Conclusions?|References|附录|致谢|参考文献|引言|相关工作|方法|实验|结果|讨论|结论)\b", t, re.I)
+    if named:
+        rest = t[named.end():].strip()
+        if not rest or rest.startswith(":") or rest[0].islower():
+            return "heading"
+    if re.match(r"^[\*†‡§]\s*\S", t) and len(t) <= 300:
+        return "footnote"
     if re.match(r"^\[\s*\d+\s*\]", t):
         return "reference"
-    if re.match(r"^(\d+(\.\d+)*\.?)\s+\S", t):
+    if re.match(r"^[1-9]\d*(?:\.\d+)*\.?\s+(?=[A-Za-z\u4e00-\u9fff])", t):
         if re.search(r"\b(1[89]|20)\d{2}\b|et al\.|\(\d{4}\)|doi:", t):
             return "reference"
         return "heading" if len(t) <= 80 else "paragraph"
-    if len(t) <= 90 and (re.search(r"[=≥≤≈×±→∂∑∫√]", t) or re.search(r"\(\s*\d+\s*\)\s*$", t)):
+    if len(t) <= 160 and (re.search(r"[=≥≤≈×±→∂∑∫√]", t) or re.search(r"\(\s*\d+\s*\)\s*$", t)):
         return "formula"
     return "paragraph"
 
 
-def is_table(lines):
-    """A block is a table if several lines share 2+ whitespace-separated columns."""
+def table_cells(line):
+    """Split layout rows using wide gaps and numeric cell boundaries."""
+    parts = re.split(r"\s{2,}", line.strip())
+    cells = []
+    for part in parts:
+        if re.search(r"\S\s+[-+]?\d", part):
+            cells.extend(re.split(r"\s+(?=[-+]?\d)", part))
+        else:
+            cells.append(part)
+    return [c.strip() for c in cells if c.strip()]
+
+
+def is_table(lines, allow_text=False):
+    """Detect tables without mistaking multi-column prose for tabular data."""
     if len(lines) < 3:
         return False
-    cells = [len(re.split(r"\s{2,}", ln.strip())) for ln in lines if ln.strip()]
-    return len(cells) >= 3 and all(c >= 2 for c in cells) and sum(c >= 3 for c in cells) >= 2
+    cells = [len(table_cells(ln)) for ln in lines if ln.strip()]
+    numeric_rows = sum(bool(re.search(
+        r"\b\d+\.\d+\b|\b\d+(?:%|s|ms|nm|mm|kg|Hz|GHz)\b", ln, re.I))
+        for ln in lines if ln.strip())
+    return (len(cells) >= 3 and all(c >= 2 for c in cells)
+            and (allow_text or numeric_rows >= 2))
 
 
 def parse_raw_text(raw, source):
     blocks = []
     bid = 0
+
+    def structural_kind(t):
+        if len(t) <= 100 and not re.search(r"\s{2,}", t):
+            named = HEAD_RE.match(t)
+            if named:
+                rest = t[named.end():].strip()
+                if not rest or rest.startswith(":") or rest[0].islower():
+                    return "heading"
+            if (re.match(r"^[1-9]\d*(?:\.\d+)*\.?\s+(?=[A-Za-z\u4e00-\u9fff])", t)
+                    and not re.search(r"\b(?:18|19|20)\d{2}\b|et al\.|doi:", t, re.I)):
+                return "heading"
+        if re.match(r"^(Fig(ure)?\.?|Table|Tab\.)\s", t, re.I):
+            return "caption"
+        if re.match(r"^\[\s*\d+\s*\]", t):
+            return "reference"
+        if re.match(r"^[\*†‡§]\s*\S", t) and len(t) <= 300:
+            return "footnote"
+        if classify_block(t) == "formula":
+            return "formula"
+        return None
+
     for pno, page in enumerate(split_pages(raw), start=1):
         lines = [ln.rstrip() for ln in page.splitlines()]
-        # merge into blocks: blank line is a separator
-        cur = []
+        cur, mode = [], None
+
         def flush():
             nonlocal bid
             if not cur:
                 return
-            if is_table(cur):
+            table_caption = bool(blocks and blocks[-1]["page"] == pno and
+                                 blocks[-1]["type"] == "caption" and
+                                 re.match(r"^(Table|Tab\.)", blocks[-1]["text"], re.I))
+            if is_table(cur, allow_text=table_caption):
                 text = " | ".join(ln.strip() for ln in cur)
                 btype = "table"
-                rows = [re.split(r"\s{2,}", ln.strip()) for ln in cur if ln.strip()]
+                rows = [table_cells(ln) for ln in cur if ln.strip()]
+                width = max((len(r) for r in rows), default=0)
+                for i, ln in enumerate(cur):
+                    if i < len(rows) and len(rows[i]) < width and len(ln.split()) == width:
+                        rows[i] = ln.split()
             else:
                 text = " ".join(ln.strip() for ln in cur).strip()
                 btype = classify_block(text)
@@ -195,11 +249,28 @@ def parse_raw_text(raw, source):
                 blocks.append(block)
                 bid += 1
             cur.clear()
+
         for ln in lines:
-            if not ln.strip():
+            t = ln.strip()
+            if not t:
                 flush()
-            else:
+                mode = None
+                continue
+            kind = structural_kind(t)
+            if kind:
+                flush()
                 cur.append(ln)
+                mode = kind
+                if kind in ("heading", "formula"):
+                    flush()
+                    mode = None
+                continue
+            # A caption may wrap, but a multi-column line after it starts the
+            # table body and must not be swallowed by the caption block.
+            if mode == "caption" and len(re.split(r"\s{2,}", t)) >= 2:
+                flush()
+                mode = None
+            cur.append(ln)
         flush()
     return blocks
 
@@ -254,23 +325,33 @@ def section_level(text):
     return 1
 
 
-def extract_metadata(blocks):
+def extract_metadata(blocks, case=None):
     """Derive title, authors, abstract, section tree, figures/tables/formulas/references."""
-    meta = {"title": "", "authors": "", "abstract": "", "sections": [],
-            "figures": [], "tables": [], "formulas": [], "references": []}
+    case = case if isinstance(case, dict) else {}
+    case_meta = case.get("metadata") if isinstance(case.get("metadata"), dict) else {}
+    authors = case.get("authors") or case_meta.get("authors") or ""
+    if isinstance(authors, list):
+        authors = "; ".join(str(x) for x in authors)
+    meta = {"title": case.get("title") or case_meta.get("title") or "",
+            "authors": authors,
+            "affiliations": case.get("affiliations") or case_meta.get("affiliations") or "",
+            "abstract": "", "sections": [], "figures": [], "tables": [],
+            "formulas": [], "references": [], "footnotes": []}
     p1 = [b for b in blocks if b["page"] == 1]
-    for b in p1[:6]:
-        t = b["text"].strip()
-        if t and b["type"] not in ("caption", "reference", "formula", "table") and len(t) < 250:
-            meta["title"] = t
-            break
-    for b in p1[1:8]:
-        t = b["text"].strip()
-        if t and len(t) < 300 and re.search(
-                r"@|university|institute|department|school|college|equal contribution|"
-                r"co-first|^[A-Z][a-zA-Z'\-]+(?:,|\s[A-Z][a-zA-Z'\-]+)", t, re.I):
-            meta["authors"] = t
-            break
+    if not meta["title"]:
+        for b in p1[:6]:
+            t = b["text"].strip()
+            if t and b["type"] not in ("caption", "reference", "formula", "table") and len(t) < 250:
+                meta["title"] = t
+                break
+    if not meta["authors"]:
+        for b in p1[1:8]:
+            t = b["text"].strip()
+            if t and len(t) < 300 and re.search(
+                    r"@|university|institute|department|school|college|equal contribution|"
+                    r"co-first|^[A-Z][a-zA-Z'\-]+(?:,|\s[A-Z][a-zA-Z'\-]+)", t, re.I):
+                meta["authors"] = t
+                break
     in_abs = False
     for b in blocks:
         if b["type"] == "heading" and re.match(r"^(Abstracts?|摘要)", b["text"], re.I):
@@ -289,11 +370,42 @@ def extract_metadata(blocks):
             meta["formulas"].append({"text": b["text"], "page": b["page"], "block_id": b["block_id"]})
         elif b["type"] == "reference":
             meta["references"].append({"text": b["text"], "page": b["page"], "block_id": b["block_id"]})
+        elif b["type"] == "footnote":
+            meta["footnotes"].append({"text": b["text"], "page": b["page"], "block_id": b["block_id"]})
     for b in blocks:
         if b["type"] == "heading":
             meta["sections"].append({"heading": b["text"], "level": section_level(b["text"]),
                                      "page": b["page"], "block_id": b["block_id"]})
     return meta
+
+
+def merge_table_blocks(primary, layout_tables):
+    """Replace same-page primary tables with layout cells; never duplicate them."""
+    result = list(primary)
+    available_tables = {i for i, b in enumerate(primary) if b["type"] == "table"}
+    for table in layout_tables:
+        rows = table.get("rows") or []
+        if rows:
+            header = " ".join(rows[0]).strip()
+            for b in result:
+                if b["page"] == table["page"] and b["type"] == "caption" and header:
+                    pos = b["text"].find(header)
+                    if pos > 0:
+                        b["text"] = b["text"][:pos].strip()
+        existing = next((i for i in sorted(available_tables)
+                         if result[i]["page"] == table["page"]), None)
+        if existing is not None:
+            result[existing] = table
+            available_tables.remove(existing)
+            continue
+        same_page = [i for i, b in enumerate(result) if b["page"] == table["page"]]
+        captions = [i for i in same_page if result[i]["type"] == "caption"]
+        insert_at = (max(captions) + 1 if captions else
+                     (max(same_page) + 1 if same_page else len(result)))
+        result.insert(insert_at, table)
+    for i, block in enumerate(result):
+        block["block_id"] = "b%d" % i
+    return result
 
 
 def main(argv=None):
@@ -318,15 +430,15 @@ def main(argv=None):
         if err:
             errors.append({"file": os.path.basename(pdf), "error": err})
             continue
-        all_blocks.extend(parse_raw_text(raw, os.path.basename(pdf)))
-        # A separate layout pass supplies table cells only; its prose is not
-        # appended, avoiding duplicate or column-interleaved paragraphs.
+        pdf_blocks = parse_raw_text(raw, os.path.basename(pdf))
+        # A separate layout pass supplies table cells only. Replace a same-page
+        # primary table or insert beside its caption instead of appending duplicates.
         layout_raw, layout_err = pdf_to_text(pdf, args.work, layout=True)
+        layout_tables = []
         if not layout_err:
-            for block in parse_raw_text(layout_raw, os.path.basename(pdf)):
-                if block["type"] == "table":
-                    block["block_id"] = "b%d" % len(all_blocks)
-                    all_blocks.append(block)
+            layout_tables = [b for b in parse_raw_text(layout_raw, os.path.basename(pdf))
+                             if b["type"] == "table"]
+        all_blocks.extend(merge_table_blocks(pdf_blocks, layout_tables))
 
     # Fallback: text/markdown input without a PDF.
     if not all_blocks:
@@ -336,7 +448,7 @@ def main(argv=None):
                 break
 
     all_blocks = mark_running_headers(all_blocks)
-    meta = extract_metadata(all_blocks)
+    meta = extract_metadata(all_blocks, case)
     table_data = [{"block_id": b["block_id"], "page": b["page"], "rows": b.get("rows", [])}
                   for b in all_blocks if b["type"] == "table"]
     with open(os.path.join(args.output, "document.md"), "w", encoding="utf-8") as f:
@@ -346,6 +458,7 @@ def main(argv=None):
         "source": [os.path.basename(p) for p in pdfs] or ["text-input"],
         "title": meta["title"],
         "authors": meta["authors"],
+        "affiliations": meta["affiliations"],
         "abstract": meta["abstract"],
         "sections": meta["sections"],
         "figures": meta["figures"],
@@ -353,6 +466,7 @@ def main(argv=None):
         "table_data": table_data,
         "formulas": meta["formulas"],
         "references": meta["references"],
+        "footnotes": meta["footnotes"],
         "blocks": all_blocks,
         "stats": {
             "pages": len(set(b["page"] for b in all_blocks)),
@@ -380,6 +494,7 @@ def main(argv=None):
                        % len(meta["references"])],
         "title": meta["title"],
         "authors": meta["authors"],
+        "affiliations": meta["affiliations"],
         "abstract": meta["abstract"],
         "sections": meta["sections"],
         "figures": meta["figures"],
@@ -387,6 +502,7 @@ def main(argv=None):
         "table_data": table_data,
         "formulas": meta["formulas"],
         "references": meta["references"],
+        "footnotes": meta["footnotes"],
         "blocks": all_blocks,
     })
     with open(os.path.join(args.output, "result.json"), "w", encoding="utf-8") as f:
