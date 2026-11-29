@@ -296,9 +296,17 @@ def build_edges(nodes, paras, annotations):
                             obj = labels[lbl]
                             break
                     if subj and obj:
+                        # Passive voice: "X is used by Y" -> relation Y -> X.
+                        obj_label = obj["label"].lower()
+                        between = after[:after.find(obj_label)]
+                        if re.search(r"\bby\b", between):
+                            subj, obj = obj, subj
+                            direction = "reverse"
+                        else:
+                            direction = "forward"
                         edges.append({"id": "e%d" % len(edges), "source": subj["id"],
                                       "target": obj["id"], "type": rtype,
-                                      "direction": "forward", "condition": "",
+                                      "direction": direction, "condition": "",
                                       "source_id": p["source_id"], "paragraph_id": p["paragraph_id"],
                                       "quote": text[max(0, m.start() - 30):m.end() + 50].strip()})
                         break  # one relation per verb occurrence
