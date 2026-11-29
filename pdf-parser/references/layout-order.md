@@ -1,33 +1,35 @@
-# Multi-column reading order
+# Multi-column reading-order audit
 
-The parser extracts word coordinates with `pdftotext -tsv`, groups words into
-lines and blocks, then orders blocks so that a two-column paper is read as
-"left column top-to-bottom, then right column top-to-bottom" — never as a single
-interleaved stream.
+The body pass runs normal `pdftotext`, which avoids the same-physical-line column
+joining caused by using `-layout` for prose. The layout pass is retained only for
+tables and for an independent multi-column audit.
 
-## Column detection
+## Detection and evidence
 
-- Compute each block's x-center.
-- Split the page into 2 columns only when both halves are populated and the mean
-  centers are separated by > 18% of the page width. Otherwise treat as 1 column.
-- The split threshold avoids breaking narrow single-column layouts.
+`audit_reading_order` looks for repeated lines with substantive prose on both
+sides of a compatible wide gutter. Numeric table-like rows do not count as prose
+evidence. A detected page receives a `reading_order_audit` record with:
 
-## Reading order
+- input-relative source and physical PDF page;
+- layout line numbers, gutter character positions, and left/right excerpts;
+- `multi_column_detected: true`;
+- the retained reading-order method and an explicit uncertainty.
 
-- Within a column, order blocks by top (y0) ascending.
-- Order columns left-to-right.
-- Blocks assigned to the left column come before blocks assigned to the right
-  column, regardless of absolute y — this is what prevents cross-column bleed.
+This is an audit, not proof that every block is correctly ordered. Character
+positions in layout text are not PDF bounding boxes. Inspect the rendered page
+before making or claiming a manual correction; do not silently interleave or
+reorder columns from the layout text.
 
-## Known limitation and its fix
+## Header/footer
 
-- A **full-width element at the bottom** (a wide equation or figure that spans
-  both columns) can be mis-assigned to the left column if its x-center is left of
-  the page center. The SKILL instructs the agent to detect such wide blocks
-  (block width > 60% page width) and re-place them by y-position after both
-  columns at that height, then record the correction in `change_log`.
+Short paragraph text repeated on at least two pages is marked `header_footer`
+after normalization of digits. It remains in `parsed.json` for review and is
+omitted from `document.md`. A one-page running header may not be detected and
+must be checked against the page render.
 
-## Header / footer
+## OCR pages
 
-- Text that repeats at the very top or bottom across ≥ 2 pages is a running
-  header/footer (`margin`), not body text. It is never mixed into the body.
+Agent/tool or tesseract OCR has character-level uncertainty. OCR output does not
+acquire reliable multi-column ordering merely because text was recognized. A
+missing/failed OCR page is partial and must not be filled from task instructions
+or surrounding prose.
