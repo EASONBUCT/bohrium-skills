@@ -33,8 +33,9 @@ another skill and never modify `/input`.
    ```
 4. Open the generated notes and check that every key statement has the correct
    anchor, all five card fields are populated or explicitly unreported, and the
-   section order matches the paper. If `diagnostics` reveals missing material,
-   revisit `/input` before finishing.
+   section order matches the paper. Review `evidence_map`: every anchor and quote
+   is checked against the real paragraph, and invalid evidence makes the result
+   partial. If `diagnostics` reveals missing material, revisit `/input` before finishing.
 
 ## Outputs
 
