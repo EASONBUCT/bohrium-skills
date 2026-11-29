@@ -332,6 +332,8 @@ def key_items(text):
         items.append(m.group(0))
     for m in re.finditer(r"\b\d+(?:\.\d+)?\s*(?:%|nm|°C|mm|kg|s|ms|mL|mol|Hz|GHz)\b", text):
         items.append(m.group(0))
+    for m in re.finditer(r"\b(?:Fig(?:ure)?\.?|Table|Tab\.)\s*\d+\b", text, re.I):
+        items.append(m.group(0))
     return items[:12]
 
 
@@ -346,6 +348,21 @@ def drop_heading(text):
     if len(lines) == 2 and HEAD_RE.match(lines[0].strip()) and len(lines[0].strip()) < 60:
         return lines[1].strip()
     return "" if HEAD_RE.match(text) and len(text) < 60 else text
+
+
+def anchor_record(anchor, quote, paras):
+    """Resolve an anchor to the real paragraph and verify the supplied quote."""
+    paragraph = next((p for p in paras if p["paragraph_id"] == anchor), None)
+    if not paragraph:
+        return {"anchor": anchor, "quote": quote or "", "evidence_valid": False}
+    source = paragraph["text"]
+    supplied = (quote or "").strip()
+    if not supplied:
+        return {"anchor": anchor, "quote": source[:180], "evidence_valid": True}
+    valid = bool(supplied and (supplied in source or
+                               re.sub(r"\s+", " ", supplied) in re.sub(r"\s+", " ", source)))
+    return {"anchor": anchor, "quote": supplied if valid else source[:180],
+            "evidence_valid": valid}
 
 
 FIELD_PATTERNS = {
@@ -479,10 +496,12 @@ def main(argv=None):
     for sec in sections:
         body = " ".join(drop_heading(p["text"]) for p in sec["paragraphs"]).strip()
         topic = " ".join(split_sent(body)[:2])[:300]
+        anchor = next((p["paragraph_id"] for p in sec["paragraphs"]
+                       if drop_heading(p["text"])), None)
         section_notes.append({
             "section": sec["section"],
             "summary": topic,
-            "anchor": sec["paragraphs"][0]["paragraph_id"] if sec["paragraphs"] else None,
+            "anchor": anchor,
             "key_items": key_items(body),
             "uncertain": False,
         })
@@ -532,6 +551,18 @@ def main(argv=None):
             deduped_kp.append(kp)
     knowledge_points = deduped_kp
 
+    # Validate every evidence pointer against the real source paragraphs.
+    for item in list(card.values()) + section_notes + knowledge_points:
+        evidence = anchor_record(item.get("anchor"), item.get("quote", ""), all_paras)
+        item.update(evidence)
+        item["uncertain"] = not evidence["evidence_valid"]
+    evidence_map = [{"kind": kind, "label": label, **anchor_record(anchor, quote, all_paras)}
+                    for kind, label, anchor, quote in
+                    [("paper_card", k, v.get("anchor"), v.get("quote")) for k, v in card.items()]
+                    + [("section", s["section"], s.get("anchor"), s.get("quote")) for s in section_notes]
+                    + [("knowledge_point", k["concept"], k.get("anchor"), k.get("quote"))
+                       for k in knowledge_points]]
+
     with open(os.path.join(args.output, "notes.md"), "w", encoding="utf-8") as f:
         f.write(render_notes(title, abstract, card, section_notes, knowledge_points))
 
@@ -542,6 +573,7 @@ def main(argv=None):
         "paper_card": card,
         "sections": section_notes,
         "knowledge_points": knowledge_points,
+        "evidence_map": evidence_map,
         "stats": {"paragraphs": len(paras), "sections": len(section_notes),
                   "knowledge_points": len(knowledge_points)},
     }
@@ -552,9 +584,13 @@ def main(argv=None):
     result.update({
         "case_id": case.get("case_id"),
         "status": "complete" if (paras and knowledge_points and
-                                  all(v.get("text") for v in card.values())) else "partial",
+                                  all(v.get("text") for v in card.values()) and
+                                  all(e["evidence_valid"] for e in evidence_map)) else "partial",
         "sources": {"paragraphs": len(paras), "sections": len(section_notes)},
-        "uncertainty": [] if paras else ["no paper material detected under input"],
+        "uncertainty": ([] if paras else ["no paper material detected under input"])
+                       + (["%d evidence anchors could not be verified" %
+                           sum(1 for e in evidence_map if not e["evidence_valid"])]
+                          if any(not e["evidence_valid"] for e in evidence_map) else []),
         "change_log": ["built %d sections and a 5-field paper card from %d paragraphs"
                        % (len(section_notes), len(paras))],
         "title": title,
@@ -562,6 +598,7 @@ def main(argv=None):
         "paper_card": card,
         "sections": section_notes,
         "knowledge_points": knowledge_points,
+        "evidence_map": evidence_map,
         "notes_file": "notes.md",
         "diagnostics": {
             "input_files": sorted(files.keys()),
