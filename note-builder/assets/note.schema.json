@@ -1,73 +1,154 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "NoteBuilderOutput",
-  "description": "Structured notes produced by scripts/build_notes.py",
+  "description": "Editable notes.json produced by scripts/run.py (note-builder/v3).",
   "type": "object",
-  "required": ["schema", "paper_card", "sections", "knowledge_points"],
+  "required": ["schema", "title", "paper_card", "sections", "section_hierarchy", "knowledge_points", "knowledge_index", "evidence_map", "coverage"],
+  "definitions": {
+    "anchoredNote": {
+      "type": "object",
+      "required": ["section_path", "paragraph_id", "quote", "evidence_valid"],
+      "properties": {
+        "field": {"type": "string"},
+        "text": {"type": "string"},
+        "section": {"type": ["string", "null"]},
+        "section_path": {"type": "array", "items": {"type": "string"}},
+        "paragraph_id": {"type": ["string", "null"]},
+        "anchor": {"type": ["string", "null"]},
+        "page": {"type": ["integer", "null"]},
+        "quote": {"type": "string"},
+        "evidence_valid": {"type": "boolean"},
+        "evidence_errors": {"type": "array", "items": {"type": "string"}},
+        "uncertain": {"type": "boolean"},
+        "uncertainty": {"type": "string"},
+        "conditions": {"type": "string"}
+      }
+    },
+    "cardNote": {
+      "allOf": [{"$ref": "#/definitions/anchoredNote"}],
+      "type": "object",
+      "required": ["text"]
+    },
+    "hierarchyNode": {
+      "type": "object",
+      "required": ["id", "title", "section_path", "children"],
+      "properties": {
+        "id": {"type": "string"},
+        "title": {"type": "string"},
+        "section_path": {"type": "array", "items": {"type": "string"}},
+        "level": {"type": "integer"},
+        "order": {"type": "integer"},
+        "children": {"type": "array", "items": {"$ref": "#/definitions/hierarchyNode"}}
+      }
+    }
+  },
   "properties": {
-    "schema": {"type": "string"},
+    "schema": {"const": "note-builder/v3"},
+    "title": {"type": "string"},
+    "abstract": {"type": "string"},
     "paper_card": {
       "type": "object",
+      "required": ["research_question", "data", "method", "conditions", "findings", "conclusion", "limitations"],
       "properties": {
-        "title": {"type": "string"},
-        "authors": {"type": "string"},
-        "research_question": {"type": "string"},
-        "data": {"type": "string"},
-        "methods": {"type": "string"},
-        "conditions": {"type": "string"},
-        "main_findings": {"type": "array", "items": {"type": "string"}},
-        "limitations": {"type": "array", "items": {"type": "string"}}
+        "research_question": {"$ref": "#/definitions/cardNote"},
+        "data": {"$ref": "#/definitions/cardNote"},
+        "method": {"$ref": "#/definitions/cardNote"},
+        "conditions": {"$ref": "#/definitions/cardNote"},
+        "findings": {"$ref": "#/definitions/cardNote"},
+        "conclusion": {"$ref": "#/definitions/cardNote"},
+        "limitations": {"$ref": "#/definitions/cardNote"}
       }
     },
     "sections": {
       "type": "array",
       "items": {
+        "allOf": [{"$ref": "#/definitions/anchoredNote"}],
         "type": "object",
-        "required": ["id", "title", "summary"],
+        "required": ["id", "title", "section", "section_path", "level", "order", "summary"],
         "properties": {
           "id": {"type": "string"},
           "title": {"type": "string"},
+          "section": {"type": "string"},
+          "section_path": {"type": "array", "items": {"type": "string"}},
+          "level": {"type": "integer"},
+          "parent_id": {"type": ["string", "null"]},
+          "order": {"type": "integer", "minimum": 0},
           "summary": {"type": "string"},
-          "anchors": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "section": {"type": "string"},
-                "page": {"type": "integer"},
-                "paragraph_id": {"type": "string"},
-                "quote": {"type": "string"}
-              }
-            }
-          }
+          "purpose": {"type": "string"},
+          "data": {"type": "string"},
+          "method": {"type": "string"},
+          "conditions": {"type": "string"},
+          "result": {"type": "string"},
+          "conclusion": {"type": "string"},
+          "limitations": {"type": "string"},
+          "transition": {"type": "string"},
+          "key_items": {"type": "array", "items": {"type": "string"}}
         }
       }
     },
+    "section_hierarchy": {"type": "array", "items": {"$ref": "#/definitions/hierarchyNode"}},
     "knowledge_points": {
       "type": "array",
       "items": {
+        "allOf": [{"$ref": "#/definitions/anchoredNote"}],
         "type": "object",
-        "required": ["id", "type", "label"],
+        "required": ["id", "type", "label", "concept", "statement", "aliases", "search_text"],
         "properties": {
           "id": {"type": "string"},
           "type": {"enum": ["concept", "variable", "method", "conclusion"]},
           "label": {"type": "string"},
+          "concept": {"type": "string"},
           "aliases": {"type": "array", "items": {"type": "string"}},
+          "statement": {"type": "string"},
           "definition": {"type": "string"},
-          "anchors": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "section": {"type": "string"},
-                "page": {"type": "integer"},
-                "paragraph_id": {"type": "string"},
-                "quote": {"type": "string"}
-              }
-            }
-          }
+          "search_text": {"type": "string"},
+          "duplicate_count": {"type": "integer", "minimum": 1},
+          "also_reported_in": {"type": "array", "items": {"type": "string"}},
+          "alternate_anchors": {"type": "array", "items": {"type": "object"}}
         }
       }
-    }
+    },
+    "knowledge_index": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "aliases", "type", "search_text"],
+        "properties": {
+          "id": {"type": "string"},
+          "label": {"type": "string"},
+          "aliases": {"type": "array", "items": {"type": "string"}},
+          "type": {"type": "string"},
+          "search_text": {"type": "string"},
+          "section_path": {"type": "array", "items": {"type": "string"}},
+          "paragraph_id": {"type": ["string", "null"]},
+          "page": {"type": ["integer", "null"]}
+        }
+      }
+    },
+    "evidence_map": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "label", "quote", "evidence_valid", "validation_errors"],
+        "properties": {
+          "kind": {"enum": ["paper_card", "section", "knowledge_point"]},
+          "label": {"type": "string"},
+          "note_id": {"type": "string"},
+          "paragraph_id": {"type": ["string", "null"]},
+          "section": {"type": ["string", "array", "null"]},
+          "page": {"type": ["integer", "null"]},
+          "source_section": {"type": "string"},
+          "source_section_path": {"type": "array", "items": {"type": "string"}},
+          "source_page": {"type": ["integer", "null"]},
+          "source_file": {"type": ["string", "null"]},
+          "quote": {"type": "string"},
+          "evidence_valid": {"type": "boolean"},
+          "validation_errors": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "coverage": {"type": "object"},
+    "source_materials": {"type": "array", "items": {"type": "string"}},
+    "stats": {"type": "object"}
   }
 }
