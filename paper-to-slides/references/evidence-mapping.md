@@ -9,6 +9,10 @@ Each slide records, for every claim, the paper location(s) that support it:
 - `page` — the paper page (integer) where it appears.
 - `caption` — verbatim figure/table caption (or a truncated first sentence with "…").
 - `quote` — the verbatim supporting sentence, truncated if long.
+- `data_or_illustration` — `experimental | computed | schematic` when known; a schematic cannot support a measured-result claim.
+- `image_ref` (on the slide) — exact `ref` of the figure represented by `image`; required whenever figure identity cannot be inferred unambiguously.
+
+The builder places compact `Evidence: ref (paper p. N)` anchors on the slide and preserves full locators in `evidence_map.json`. Numeric tokens and number-plus-unit measurements in the claim/bullets that do not occur verbatim in any evidence quote/caption are warnings to investigate, not permission to rewrite the value. The measurement check catches unit changes even when the digits match.
 
 Rules:
 - A claim with no evidence ref is not a finished page: either find the source or demote it to a section/transition page.
