@@ -1,48 +1,69 @@
 # Failure handling decision tree
 
-Record each failure in `result.json.uncertainty` or `change_log`, produce what is
-honestly available, and continue. Never fabricate paper content, a node, an edge,
-a score, or a tool log.
+Record failures in `result.json.uncertainty`, `change_log`, or `evidence_audit`;
+produce the honest partial graph and continue. Never fabricate paper content,
+nodes, edges, query results, scores, or tool logs.
 
-## Corpus problems
+## Corpus and metadata problems
 
-- **Missing manifest / material files** → partial graph from what exists; state
-  which source is missing.
-- **Empty or truncated paper text** → extract only what is present; never fill
-  gaps.
-- **Root metadata confusion** → the first manifest entry is `primary`; never apply
-  its DOI/title/authors to the second paper.
-- **Linearized formulas / sub-superscripts** → quote them verbatim; check
-  `secondary-publisher.xml` only to disambiguate, never to add values. No image
-  pixels, supplementary attachments, or underlying clinical/experimental data —
-  do not infer numbers from them.
+- **Missing manifest/material** → use only existing readable evidence, state which
+  source is missing, and mark the result partial when two papers are unavailable.
+- **Root metadata confusion** → root DOI/title/authors are never a secondary-paper
+  default. Use each paper's own manifest/material metadata; leave unknown fields
+  blank.
+- **Repeated paper formats** → duplicate DOI/hash manifest entries are grouped as
+  representations of one source. Identical full text under two aliases is flagged
+  as one paper, not independent cross-paper evidence.
+- **Missing JATS paragraph ID** → do not invent `para-?` or `page 1`; the paragraph
+  cannot support a substantive node/edge until its organizer ID is located.
+- **Linearized formulas/sub-superscripts** → quote verbatim and consult publisher
+  XML only for disambiguation. No image pixels, supplementary attachments, or
+  underlying clinical/experimental values are supplied; do not infer them.
 
-## Extraction problems
+## Extraction and evidence problems
 
-- **Entity not actually in the text** → drop it; a model's background knowledge is
-  not an entity.
-- **Co-occurrence / review paraphrase / speculation presented as a relation** →
-  exclude, or mark `strength: none` and keep out of `edges`.
-- **Relation direction unclear** → record `direction: unknown` and mark
-  `uncertainty`, do not guess a direction.
-- **Same generic term, different object** → keep separate nodes + a conflict entry,
-  never merge by surface string alone.
+- **Entity absent from the cited text** → reject it; background knowledge is not an
+  entity.
+- **Missing/wrong/overlong quote or source/paragraph** → reject and audit the
+  annotation. Never repair it with root metadata, the first paper, an endpoint's
+  evidence, or an unrelated paragraph prefix.
+- **Ambiguous repeated endpoint label** → reject the relation and request stable
+  `source_node_id`/`target_node_id`; do not pick the first sample.
+- **Cross-paper endpoints with one paragraph of evidence** → reject the edge and
+  use an alignment/conflict record with independent evidence instead.
+- **Co-occurrence, speculation, or review paraphrase** → exclude as a direct edge.
+  The fallback requires both labels and a supported verb in one source sentence.
+- **Direction unclear** → retain only if explicitly marked unknown and uncertain;
+  do not guess a scientific direction.
+- **Condition/value not reported** → keep `condition_reported: false`/`not reported`
+  or missing numeric fields; never borrow from the other paper.
 
-## Alignment problems
+## Alignment and conflict problems
 
-- **Alias ambiguity** → keep separate nodes + conflict, do not guess-merge.
-- **Conflicting relations between the two papers** → keep both edges, mark
-  `uncertainty: "conflict"`, do not drop one silently.
+- **Alias ambiguity** → keep separate and add `non_merges`; do not guess-merge.
+- **Instance/sample/dataset/condition/result merge request** → reject it and record
+  the reason in `rejected_merges` and `non_merges`.
+- **Conflicting relations** → keep both source-specific edges and a `conflicts`
+  record; do not silently drop one or combine their conditions/numbers.
 
 ## Query problems
 
-- **Query returns nothing** → report the empty result honestly with the query text;
-  never invent matches.
-- **Unknown query type** → the script returns an `error` field; fix the query, do
-  not hardcode an answer.
+- Annotation `queries` are specifications, not answers. Supplied results/evidence
+  are discarded; the runner executes against the final graph.
+- **No match** → preserve `executed: true`, empty result arrays, and zero counts.
+  Do not invent evidence. The overall status is partial unless at least three
+  executed queries have actual results and evidence.
+- **Unknown query type** → execute as an explicit empty result, then replace it with
+  a supported `source_nodes`, `relations`, `neighbors`, `label`, or `shared_terms`
+  specification. No hardcoded answer is accepted.
 
-## Budget problems
+## Contract, export, and budget problems
 
-- Save `graph.json` first (deterministic, cheap). If time runs out, write
-  `result.json` with `status: partial` from the graph built so far — it still
-  carries full `source_id` + `paragraph_id` + quote evidence.
+- Retain every original `output_contract` field and `case_id` in `result.json`, with
+  honest null/empty values for unfinished fields. Do not claim `complete` after
+  rejected substantive evidence or missing two-paper/query requirements.
+- Save `graph.json` first among deliverables, then editable `graph.graphml`,
+  `nodes.csv`, `edges.csv`, `queries.json`, and `result.json`. All positions remain
+  JATS paragraph IDs, not PDF pages.
+- If time runs out, run the script on the best valid annotations already saved and
+  deliver `status: partial` with explicit uncertainty and manual-review locations.
