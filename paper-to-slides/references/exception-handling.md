@@ -22,9 +22,11 @@ For each failure, record it in `result.json.uncertainty` or `change_log`, produc
 
 ## Output problems
 
-- **Slide count exceeded** → merge support pages first, keep one-claim-per-page and the conclusion; record the compression.
+- **Slide count exceeded** → revise the outline by cutting weak support pages while retaining question/approach/key results/conclusion/limitations and one claim per page. The builder rejects over-cap outlines (and over-cap starting-deck totals) with `slide_count_exceeded`; it never silently truncates the deck while leaving a longer evidence map.
 - **Rendering fails (no PDF/PNG)** → keep the editable source deck; record the renderer error; mark previews `missing`.
-- **python-pptx unavailable** → the build script falls back to a dependency-free OOXML writer; note `backend: stdlib-pptx` in the build summary.
+- **python-pptx unavailable with no supplied master** → the standalone stdlib writer may produce a text/notes-only deck and must report omitted images and unchecked density.
+- **python-pptx unavailable or failing with a supplied template/starting deck** → do **not** substitute a generic deck. Keep the outline/evidence/build failure report and mark the deck missing/failed; preserving the organizer's master is mandatory.
+- **Render tools unavailable** → `render_report.json` records `skipped`/`failed`, no PDF/PNG paths are claimed, and `write_result.py` forces `status: partial`.
 
 ## Budget problems
 
