@@ -29,4 +29,8 @@ The organizer provides a master/layout-based editable template (`.pptx` or `.pot
 
 ## Starting deck edit/adapt
 
-When the case gives a starting deck that must be edited, load that deck (not a fresh template), replace or add only the required slides, and keep untouched slides as-is.
+When the case gives a starting deck that must be edited, invoke `build_pptx.py --starting-deck <path>` (not `--template` and not a fresh deck). Untargeted outline slides are appended from its layouts. An outline slide with `target_slide: N` adapts that existing slide's title/body/notes; all untouched slides remain in place. The final total, including retained slides, must satisfy the slide cap.
+
+## Audits actually emitted
+
+`build_report.json` compares source/output hashes for theme, master, and layout parts and checks slide size and newly introduced typefaces. Font availability is checked with `fc-list` only when that tool exists; otherwise its status is `skipped`. Text overflow/bounds checks are conservative estimates and must be confirmed on the rendered pages. `render_report.json` separately records fresh PDF/PNG hashes, tool versions, PDF page count when `pdfinfo` exists, and PDF font embedding when `pdffonts` exists. Never turn a skipped audit into a pass.
