@@ -1,86 +1,163 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "NanopubOutput",
-  "description": "Machine-readable nanopublications produced by scripts/build_nanopubs.py",
+  "description": "Canonical nanopub/v3 output written by scripts/run.py. Unsupported and needs_review records are serializable but are not complete verified findings.",
   "type": "object",
-  "required": ["schema", "source", "nanopubs"],
+  "required": ["schema", "sources", "nanopublications", "stats"],
   "properties": {
-    "schema": {"type": "string"},
+    "schema": {"const": "nanopub/v3"},
+    "workflow_version": {"type": "string"},
+    "case_id": {"type": ["string", "integer", "null"]},
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/definitions/source"}
+    },
+    "nanopublications": {
+      "type": "array",
+      "items": {"$ref": "#/definitions/nanopublication"}
+    },
+    "stats": {
+      "type": "object",
+      "required": ["assertions", "direct", "inferred", "needs_review_or_unsupported"],
+      "properties": {
+        "assertions": {"type": "integer", "minimum": 0},
+        "direct": {"type": "integer", "minimum": 0},
+        "inferred": {"type": "integer", "minimum": 0},
+        "needs_review_or_unsupported": {"type": "integer", "minimum": 0}
+      }
+    },
+    "validation": {"type": "object"}
+  },
+  "definitions": {
     "source": {
       "type": "object",
+      "required": ["source_id", "title", "authors", "year", "version", "doi", "data_source", "source_files"],
       "properties": {
+        "source_id": {"type": "string", "minLength": 1},
         "title": {"type": "string"},
-        "authors": {"type": "string"},
+        "authors": {"type": "array", "items": {"type": "string"}, "minItems": 1},
         "year": {"type": ["string", "integer"]},
         "version": {"type": "string"},
         "doi": {"type": "string"},
-        "data_source": {"type": "string"}
+        "arxiv_id": {"type": "string"},
+        "pmid": {"type": "string"},
+        "url": {"type": "string"},
+        "data_source": {"type": "string"},
+        "source_files": {"type": "array", "items": {"type": "string"}},
+        "content_sha256": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}},
+        "license": {"type": "string"},
+        "metadata_source": {"type": "string"},
+        "source_path_hint": {"type": "string"}
       }
     },
-    "nanopubs": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["id", "assertion", "evidence"],
-        "properties": {
-          "id": {"type": "string"},
-          "assertion": {
-            "type": "object",
-            "required": ["subject", "predicate", "object"],
-            "properties": {
-              "subject": {"type": "string"},
-              "predicate": {"type": "string"},
-              "object": {"type": "string"},
-              "condition": {"type": "string"},
-              "scope": {"type": "string"}
-            }
-          },
-          "evidence": {
-            "type": "array",
-            "items": {
+    "nanopublication": {
+      "type": "object",
+      "required": ["id", "identifier", "assertion", "evidence", "provenance", "support_status", "quality", "confidence", "extraction_mode"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^np-[0-9]{4}$"},
+        "identifier": {"type": "string", "pattern": "^urn:np:[0-9a-f]{20}$"},
+        "assertion": {
+          "type": "object",
+          "required": ["text", "subject", "predicate", "predicate_verbatim", "object", "qualifiers", "direction", "atomicity"],
+          "properties": {
+            "text": {"type": "string", "minLength": 1},
+            "subject": {"type": "string"},
+            "predicate": {"enum": ["improves", "reduces", "increases", "uses", "measures", "supports", "contradicts", "equals", "produces", "causes", "associated_with", "predicts", "requires", "contains", "part_of", "treats", "prevents", "binds", "inhibits", "activates", "evaluates", "achieves", "proposes", "reports", "has_property", "unmapped"]},
+            "predicate_verbatim": {"type": "string"},
+            "object": {"type": "string"},
+            "qualifiers": {
               "type": "object",
-              "required": ["quote", "location", "strength"],
               "properties": {
-                "quote": {"type": "string"},
-                "location": {"type": "string"},
-                "strength": {"enum": ["direct", "inferred"]}
+                "condition": {"type": "string"},
+                "scope": {"type": "string"},
+                "population": {"type": "string"},
+                "intervention": {"type": "string"},
+                "comparator": {"type": "string"},
+                "metric": {"type": "string"},
+                "value": {"type": "string"},
+                "unit": {"type": "string"},
+                "time": {"type": "string"},
+                "setting": {"type": "string"},
+                "polarity": {"enum": ["affirmed", "negated"]},
+                "modality": {"enum": ["observed", "suggested", "hypothesized"]}
+              }
+            },
+            "direction": {"enum": ["subject_to_object", "symmetric"]},
+            "atomicity": {"enum": ["atomic", "compound"]}
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["quote", "location", "strength", "rationale", "verification"],
+            "properties": {
+              "quote": {"type": "string"},
+              "location": {"$ref": "#/definitions/location"},
+              "strength": {"enum": ["direct", "inferred", "unknown"]},
+              "rationale": {"type": "string"},
+              "verification": {
+                "type": "object",
+                "required": ["verified", "verbatim", "match"],
+                "properties": {
+                  "verified": {"type": "boolean"},
+                  "verbatim": {"type": "boolean"},
+                  "match": {"enum": ["none", "exact", "whitespace-normalized", "ambiguous"]},
+                  "match_count": {"type": "integer", "minimum": 2},
+                  "normalization": {"type": "string"}
+                }
               }
             }
-          },
-          "provenance": {
+          }
+        },
+        "provenance": {"$ref": "#/definitions/source"},
+        "support_status": {"enum": ["direct", "inferred", "unsupported", "conflict", "needs_review"]},
+        "quality": {
+          "type": "array",
+          "items": {
             "type": "object",
+            "required": ["code", "message"],
             "properties": {
-              "source": {"type": "object"}
+              "code": {"type": "string"},
+              "message": {"type": "string"}
             }
-          },
-          "publication_info": {
-            "type": "object",
-            "properties": {
-              "asserted_by": {"type": "string"},
-              "timestamp": {"type": "string"},
-              "license": {"type": "string"},
-              "version": {"type": "string"}
-            }
-          },
-          "confidence": {
-            "type": "object",
-            "properties": {
-              "basis": {"type": "string"},
-              "value": {"enum": ["high", "medium", "low"]}
-            }
+          }
+        },
+        "confidence": {
+          "type": "object",
+          "required": ["level", "rationale"],
+          "properties": {
+            "level": {"enum": ["high", "medium", "low"]},
+            "rationale": {"type": "string", "minLength": 1}
+          }
+        },
+        "extraction_mode": {"enum": ["agent_annotation", "deterministic_fallback", "mixed"]},
+        "publication_info": {
+          "type": "object",
+          "properties": {
+            "generated_by": {"type": "string"},
+            "workflow_version": {"type": "string"},
+            "asserted_by": {"type": "string"},
+            "timestamp": {"type": "string"},
+            "license": {"type": "string"}
           }
         }
       }
     },
-    "quality": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "id": {"type": "string"},
-          "issue": {"enum": ["too-broad", "unsupported", "conflict", "missing-source", "other"]},
-          "reason": {"type": "string"}
-        }
+    "location": {
+      "type": "object",
+      "description": "Verified locations contain source_file, paragraph_id and zero-based half-open character offsets into the exact loaded paragraph. Page/section/figure/table are included only when present in the material.",
+      "properties": {
+        "source_file": {"type": "string"},
+        "source_id": {"type": "string"},
+        "page": {"type": ["string", "integer"]},
+        "paragraph_id": {"type": "string"},
+        "section": {"type": "string"},
+        "figure": {"type": ["string", "integer"]},
+        "table": {"type": ["string", "integer"]},
+        "char_start": {"type": "integer", "minimum": 0},
+        "char_end": {"type": "integer", "minimum": 1}
       }
     }
   }
