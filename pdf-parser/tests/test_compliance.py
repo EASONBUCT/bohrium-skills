@@ -233,6 +233,42 @@ class ParserComplianceTests(unittest.TestCase):
             self.assertIn("ambiguous", error)
             self.assertIsNone(audit)
 
+    def test_character_fidelity_audit_flags_bad_formula_glyph(self):
+        with test_workspace("formula-fidelity") as root:
+            (root / "formula.pdf").write_bytes(b"placeholder")
+            raw = "1 Methods\nα = β ± γ\ufffd²   (2.1)\n\nAfter formula.\f"
+            with mock.patch.object(parser, "pdf_to_text", return_value=(raw, None)):
+                parser.main(["--input", str(root), "--work", str(root),
+                             "--output", str(root)])
+            result = json.loads((root / "result.json").read_text(encoding="utf-8"))
+            self.assertEqual(1, len(result["formulas"]))
+            formula = result["formulas"][0]
+            expected = "α = β ± γ\ufffd²   (2.1)"
+            self.assertEqual(expected, formula["text"])
+            self.assertEqual("partial", result["status"])
+            self.assertEqual(1, len(result["character_fidelity_audit"]))
+            audit = result["character_fidelity_audit"][0]
+            self.assertEqual(formula["block_id"], audit["block_id"])
+            self.assertEqual(formula["page"], audit["page"])
+            self.assertEqual("formula.pdf", audit["source"])
+            self.assertEqual("2.1", audit["formula_number"])
+            self.assertEqual("review_required", audit["status"])
+            self.assertEqual(["U+FFFD"],
+                             [item["codepoint"] for item in audit["suspect_characters"]])
+            self.assertEqual(expected.index("\ufffd"),
+                             audit["suspect_characters"][0]["offset"])
+            self.assertIn("review required", result["blocks"][1]["uncertainty"])
+            self.assertTrue(any(isinstance(item, dict) and
+                                item.get("block_id") == formula["block_id"]
+                                for item in result["uncertainty"]))
+            self.assertIn(expected, (root / "document.md").read_text(encoding="utf-8"))
+
+        clean = parser.parse_raw_text("α = β ± γ²   (2.1)\f", "clean.pdf")
+        clean_audit = parser.audit_character_fidelity(clean, "clean.pdf")
+        self.assertEqual("no_suspect_unicode_detected", clean_audit[0]["status"])
+        self.assertEqual([], clean_audit[0]["suspect_characters"])
+        self.assertNotIn("uncertainty", clean[0])
+
     def test_continued_table_merges_with_provenance(self):
         header = ["Method", "Value"]
         blocks = [
