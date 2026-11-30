@@ -1,82 +1,230 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://example.invalid/kg-builder/graph.schema.json",
   "title": "KgBuilderGraph",
-  "description": "Evidence-bound knowledge graph produced by scripts/build_graph.py",
+  "description": "kg-builder/v3 evidence-bound graph serialized by scripts/run.py. All positions are JATS paragraph IDs, never PDF pages.",
   "type": "object",
-  "required": ["schema", "nodes", "edges"],
+  "required": [
+    "schema", "position_semantics", "papers", "corpus", "nodes", "edges",
+    "queries", "merges", "rejected_merges", "non_merges", "conflicts",
+    "evidence_audit", "stats"
+  ],
   "properties": {
-    "schema": {"type": "string"},
+    "schema": {"const": "kg-builder/v3"},
+    "position_semantics": {"type": "string"},
+    "papers": {
+      "type": "array",
+      "items": {"$ref": "#/definitions/paper"}
+    },
     "corpus": {
       "type": "object",
+      "required": ["independent_two_paper_input", "independent_paper_count", "sources"],
       "properties": {
-        "sources": {"type": "array", "items": {"type": "object"}},
-        "note": {"type": "string"}
+        "independent_two_paper_input": {"type": "boolean"},
+        "independent_paper_count": {"type": "integer", "minimum": 0},
+        "duplicate_content_groups": {"type": "array"},
+        "warnings": {"type": "array", "items": {"type": "string"}},
+        "sources": {"type": "array", "items": {"$ref": "#/definitions/paper"}}
       }
     },
     "nodes": {
       "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["id", "type", "label", "mentions"],
-        "properties": {
-          "id": {"type": "string"},
-          "type": {"enum": ["researcher", "material", "method", "task", "metric", "conclusion"]},
-          "label": {"type": "string"},
-          "mentions": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": ["source_id", "paragraph_id", "quote"],
-              "properties": {
-                "source_id": {"enum": ["primary", "secondary"]},
-                "paragraph_id": {"type": "string"},
-                "quote": {"type": "string"},
-                "surface": {"type": "string"}
-              }
-            }
-          },
-          "merged_from": {"type": "array", "items": {"type": "string"}},
-          "merge_justification": {"type": "string"}
-        }
-      }
+      "items": {"$ref": "#/definitions/node"}
     },
     "edges": {
       "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["id", "type", "source", "target", "direction"],
-        "properties": {
-          "id": {"type": "string"},
-          "type": {"enum": ["uses", "compares", "outperforms", "supports", "contradicts", "proposes"]},
-          "source": {"type": "string"},
-          "target": {"type": "string"},
-          "direction": {"type": "string"},
-          "condition": {"type": "string"},
-          "evidence": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": ["source_id", "paragraph_id", "quote", "strength"],
-              "properties": {
-                "source_id": {"enum": ["primary", "secondary"]},
-                "paragraph_id": {"type": "string"},
-                "quote": {"type": "string"},
-                "strength": {"enum": ["direct", "inferred"]}
-              }
-            }
-          }
-        }
-      }
+      "items": {"$ref": "#/definitions/edge"}
+    },
+    "queries": {
+      "type": "array",
+      "minItems": 3,
+      "items": {"$ref": "#/definitions/query"}
+    },
+    "merges": {
+      "type": "array",
+      "items": {"$ref": "#/definitions/alignmentRecord"}
+    },
+    "rejected_merges": {
+      "type": "array",
+      "items": {"$ref": "#/definitions/alignmentRecord"}
+    },
+    "non_merges": {
+      "type": "array",
+      "items": {"$ref": "#/definitions/alignmentRecord"}
     },
     "conflicts": {
       "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "kind": {"enum": ["same-name-different-object", "contradicting-relations", "other"]},
-          "nodes": {"type": "array", "items": {"type": "string"}},
-          "reason": {"type": "string"}
-        }
+      "items": {"$ref": "#/definitions/alignmentRecord"}
+    },
+    "evidence_audit": {
+      "type": "object",
+      "required": ["rejected_nodes", "rejected_edges", "quotes_verified_against_jats"],
+      "properties": {
+        "rejected_nodes": {"type": "array", "items": {"type": "object"}},
+        "rejected_edges": {"type": "array", "items": {"type": "object"}},
+        "quotes_verified_against_jats": {"const": true}
+      }
+    },
+    "stats": {
+      "type": "object",
+      "required": [
+        "paragraphs", "nodes", "edges", "queries", "executed_queries",
+        "queries_with_results_and_evidence", "independent_papers",
+        "merges_applied", "merges_rejected", "non_merges"
+      ],
+      "properties": {
+        "paragraphs": {"type": "integer", "minimum": 0},
+        "nodes": {"type": "integer", "minimum": 0},
+        "edges": {"type": "integer", "minimum": 0},
+        "queries": {"type": "integer", "minimum": 3},
+        "executed_queries": {"type": "integer", "minimum": 3},
+        "queries_with_results_and_evidence": {"type": "integer", "minimum": 0},
+        "independent_papers": {"type": "integer", "minimum": 0},
+        "merges_applied": {"type": "integer", "minimum": 0},
+        "merges_rejected": {"type": "integer", "minimum": 0},
+        "non_merges": {"type": "integer", "minimum": 0}
+      }
+    }
+  },
+  "definitions": {
+    "paper": {
+      "type": "object",
+      "required": ["source_id", "title", "authors", "doi", "representations", "aliases"],
+      "properties": {
+        "source_id": {"type": "string", "minLength": 1},
+        "title": {"type": ["string", "null"]},
+        "authors": {},
+        "doi": {"type": ["string", "null"]},
+        "license": {},
+        "source_hash": {"type": "string"},
+        "representations": {"type": "array", "items": {"type": "object"}},
+        "aliases": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["source_id", "paragraph_id", "quote", "locator_type"],
+      "properties": {
+        "source_id": {"type": "string", "minLength": 1},
+        "paragraph_id": {"type": "string", "minLength": 1},
+        "quote": {"type": "string", "minLength": 1, "maxLength": 320},
+        "surface": {"type": "string"},
+        "strength": {"enum": ["direct", "inferred"]},
+        "locator_type": {"const": "JATS paragraph_id"},
+        "node_id": {"type": "string"},
+        "edge_id": {"type": "string"}
+      }
+    },
+    "node": {
+      "type": "object",
+      "required": [
+        "id", "label", "type", "source_id", "paragraph_id", "quote",
+        "surface", "locator_type", "mentions"
+      ],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "label": {"type": "string", "minLength": 1},
+        "type": {"type": "string", "minLength": 1},
+        "source_id": {"type": "string", "minLength": 1},
+        "paragraph_id": {"type": "string", "minLength": 1},
+        "quote": {"type": "string", "minLength": 1, "maxLength": 320},
+        "surface": {"type": "string", "minLength": 1},
+        "locator_type": {"const": "JATS paragraph_id"},
+        "mentions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/definitions/evidence"}
+        },
+        "source_ids": {"type": "array", "items": {"type": "string"}},
+        "merged_from": {"type": "array", "items": {"type": "string"}},
+        "merge_justification": {"type": "string"},
+        "merge_kind": {"type": "string"},
+        "granularity": {
+          "enum": ["concept", "class", "term", "sample", "model_instance", "dataset", "condition", "result"]
+        },
+        "condition": {},
+        "sample_id": {},
+        "dataset_id": {},
+        "model_instance_id": {},
+        "object_id": {},
+        "numeric_result": {},
+        "result_scope": {}
+      }
+    },
+    "edge": {
+      "type": "object",
+      "required": [
+        "id", "source", "target", "type", "direction", "condition",
+        "condition_reported", "source_id", "paragraph_id", "quote",
+        "locator_type", "evidence_strength", "evidence"
+      ],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "source": {"type": "string", "minLength": 1},
+        "target": {"type": "string", "minLength": 1},
+        "type": {"type": "string", "minLength": 1},
+        "direction": {"type": "string", "minLength": 1},
+        "condition": {"type": "string"},
+        "condition_reported": {"type": "boolean"},
+        "source_id": {"type": "string", "minLength": 1},
+        "paragraph_id": {"type": "string", "minLength": 1},
+        "quote": {"type": "string", "minLength": 1, "maxLength": 320},
+        "locator_type": {"const": "JATS paragraph_id"},
+        "evidence_strength": {"enum": ["direct", "inferred"]},
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/definitions/evidence"}
+        },
+        "numeric_result": {},
+        "sample_id": {},
+        "dataset_id": {},
+        "result_scope": {}
+      }
+    },
+    "query": {
+      "type": "object",
+      "required": [
+        "id", "query", "query_type", "parameters", "status", "executed",
+        "execution", "result_count", "result_node_count", "result_edge_count",
+        "result_nodes", "result_edges", "result_subgraph", "evidence"
+      ],
+      "properties": {
+        "id": {"type": "string"},
+        "query": {"type": "string"},
+        "query_type": {"type": "string"},
+        "parameters": {"type": "object"},
+        "status": {"const": "executed"},
+        "executed": {"const": true},
+        "execution": {"type": "string"},
+        "result_count": {"type": "integer", "minimum": 0},
+        "result_node_count": {"type": "integer", "minimum": 0},
+        "result_edge_count": {"type": "integer", "minimum": 0},
+        "result_nodes": {"type": "array", "items": {"type": "string"}},
+        "result_edges": {"type": "array", "items": {"type": "string"}},
+        "result_subgraph": {
+          "type": "object",
+          "required": ["nodes", "edges"],
+          "properties": {
+            "nodes": {"type": "array", "items": {"$ref": "#/definitions/node"}},
+            "edges": {"type": "array", "items": {"$ref": "#/definitions/edge"}}
+          }
+        },
+        "evidence": {"type": "array", "items": {"$ref": "#/definitions/evidence"}}
+      }
+    },
+    "alignmentRecord": {
+      "type": "object",
+      "required": ["kind", "reason"],
+      "properties": {
+        "kind": {"type": "string"},
+        "reason": {"type": "string"},
+        "canonical": {"type": "string"},
+        "canonical_node": {"type": "string"},
+        "nodes": {"type": "array", "items": {"type": "string"}},
+        "merged_from": {"type": "array", "items": {"type": "string"}},
+        "status": {"enum": ["applied", "rejected"]},
+        "evidence": {"type": "array", "items": {"$ref": "#/definitions/evidence"}}
       }
     }
   }
