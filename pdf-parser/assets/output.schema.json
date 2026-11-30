@@ -68,6 +68,36 @@
     },
     "reading_order_audit": {"type": "array", "items": {"type": "object"}},
     "ocr_audit": {"type": "array", "items": {"type": "object"}},
+    "character_fidelity_audit": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["block_id", "page", "block_type", "extracted_text", "status", "suspect_characters"],
+        "properties": {
+          "block_id": {"type": "string"},
+          "page": {"type": "integer", "minimum": 1},
+          "source": {"type": "string"},
+          "block_type": {"type": "string"},
+          "extracted_text": {"type": "string"},
+          "formula_number": {"type": ["string", "null"]},
+          "status": {"enum": ["no_suspect_unicode_detected", "review_required"]},
+          "suspect_characters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["offset", "codepoint", "reason"],
+              "properties": {
+                "offset": {"type": "integer", "minimum": 0},
+                "codepoint": {"type": "string", "pattern": "^U\\+[0-9A-F]{4,6}$"},
+                "reason": {"type": "string"}
+              }
+            }
+          },
+          "method": {"type": "string"},
+          "uncertainty": {"type": "string"}
+        }
+      }
+    },
     "errors": {"type": "array", "items": {"type": "object"}},
     "notes": {"type": "array", "items": {"type": "string"}}
   }
