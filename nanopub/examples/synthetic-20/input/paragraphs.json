@@ -1,0 +1,25 @@
+{
+  "example_status": "SYNTHETIC: every sentence is fictional and is not a real paper finding",
+  "paragraphs": [
+    {"paragraph_id": "syn-p01", "section": "Synthetic assertions", "text": "In synthetic Experiment 1, Method A reduced error by 10% under Condition X."},
+    {"paragraph_id": "syn-p02", "section": "Synthetic assertions", "text": "In synthetic Experiment 2, Method B increased throughput to 20 units under Condition Y."},
+    {"paragraph_id": "syn-p03", "section": "Synthetic assertions", "text": "In synthetic Experiment 3, Method C improved accuracy by 5 points on Dataset Z."},
+    {"paragraph_id": "syn-p04", "section": "Synthetic assertions", "text": "Method D used Encoder E in the synthetic pipeline."},
+    {"paragraph_id": "syn-p05", "section": "Synthetic assertions", "text": "Instrument F measured Signal G in the synthetic setup."},
+    {"paragraph_id": "syn-p06", "section": "Synthetic assertions", "text": "Result H supported Hypothesis I in the synthetic analysis."},
+    {"paragraph_id": "syn-p07", "section": "Synthetic assertions", "text": "Result J contradicted Hypothesis K in the synthetic analysis."},
+    {"paragraph_id": "syn-p08", "section": "Synthetic assertions", "text": "Label L equals Label M in the synthetic coding scheme."},
+    {"paragraph_id": "syn-p09", "section": "Synthetic assertions", "text": "Process N produced Product O in the synthetic simulation."},
+    {"paragraph_id": "syn-p10", "section": "Synthetic assertions", "text": "Factor P caused Event Q in the synthetic causal model."},
+    {"paragraph_id": "syn-p11", "section": "Synthetic assertions", "text": "Marker R is associated with Outcome S in the synthetic cohort."},
+    {"paragraph_id": "syn-p12", "section": "Synthetic assertions", "text": "Feature T predicted Outcome U in the synthetic holdout."},
+    {"paragraph_id": "syn-p13", "section": "Synthetic assertions", "text": "Protocol V required Buffer W in the synthetic procedure."},
+    {"paragraph_id": "syn-p14", "section": "Synthetic assertions", "text": "Container X contains Reagent Y in the synthetic inventory."},
+    {"paragraph_id": "syn-p15", "section": "Synthetic assertions", "text": "Component Z is part of Module AA in the synthetic assembly."},
+    {"paragraph_id": "syn-p16", "section": "Synthetic assertions", "text": "Treatment AB treats Condition AC in the synthetic care pathway."},
+    {"paragraph_id": "syn-p17", "section": "Synthetic assertions", "text": "Treatment AD prevents Event AE in the synthetic prevention model."},
+    {"paragraph_id": "syn-p18", "section": "Synthetic assertions", "text": "Protein AF binds Ligand AG in the synthetic binding assay."},
+    {"paragraph_id": "syn-p19", "section": "Synthetic assertions", "text": "Compound AH inhibits Enzyme AI in the synthetic enzyme assay."},
+    {"paragraph_id": "syn-p20", "section": "Synthetic assertions", "text": "Compound AJ activates Receptor AK in the synthetic receptor assay."}
+  ]
+}
