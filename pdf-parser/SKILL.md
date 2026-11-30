@@ -27,8 +27,9 @@ paraphrased article. It uses only the Python standard library plus the existing
    metadata are retained.
 3. Inspect `document.md`, `parsed.json`, and `result.json`. Check title/authors/
    abstract, section hierarchy, captions, formula/reference blocks, table `rows`,
-   `reading_order_audit`, `ocr_audit`, errors, and uncertainty. Short text
-   repeated across pages is marked `header_footer`, not silently mixed into body.
+   `reading_order_audit`, `ocr_audit`, `character_fidelity_audit`, errors, and
+   uncertainty. Short text repeated across pages is marked `header_footer`, not
+   silently mixed into body.
 4. Never invent text, table cells, header spans, formula symbols, OCR confidence,
    or page positions. Preserve an empty or partial result when the evidence does
    not support more.
@@ -91,6 +92,17 @@ possible merged header cannot be aligned confidently, the entry instead has
 `header_confidence: unresolved` and an explicit `uncertainty`; no spanning cells
 are invented.
 
+## Formula and special-character fidelity
+
+`character_fidelity_audit` includes every formula and any other block containing
+U+FFFD, an unexpected control code point, or a private-use glyph. Each record
+retains the exact extracted text, source, physical page, block ID, explicit
+formula number when present, and zero-based Unicode offsets/code points for
+suspect characters. `review_required` also marks the block, adds an anchored
+error, and makes the result `partial`; the glyph is preserved rather than
+replaced by a guess. `no_suspect_unicode_detected` is only a code-point screen,
+not proof of correct PDF font mapping or rendered appearance.
+
 ## Reading-order audit and outputs
 
 `reading_order_audit` reports pages where the independent layout pass finds
@@ -101,8 +113,8 @@ rendered page before claiming any further correction.
 
 - `document.md`: editable reading-order document with Markdown tables.
 - `parsed.json`: metadata, section tree, figures/tables/formulas/references,
-  page/block anchors, `table_data`, extraction statistics, reading-order/OCR
-  audits, errors, and notes.
+  page/block anchors, `table_data`, extraction statistics, reading-order/OCR/
+  character-fidelity audits, errors, and notes.
 - `result.json`: every original `output_contract` field plus `case_id`, status,
   sources, uncertainty, change log, extraction method, blocks, and audits.
 
@@ -119,8 +131,9 @@ python -m unittest discover -s /skills/weekly-skill/tests -v
 ```
 
 The tests cover duplicate PDF names, OCR override/failure and page validation,
-the synthetic two-column Method/A/B/C table regression, conservative continued
-table merging and non-merging, merged-header paths, and multi-column audit.
+formula replacement-glyph fidelity and clean-formula controls, the synthetic
+two-column Method/A/B/C table regression, conservative continued table merging
+and non-merging, merged-header paths, and multi-column audit.
 
 ## Minimal synthetic example (illustrative, not a formal case)
 
