@@ -43,3 +43,10 @@ heading → reference → table → paragraph.
   word-gap distribution, never from assumed content.
 - Numbers, units, Greek letters, and special characters are not reworded or
   re-rounded. Ambiguous glyphs go to `uncertainty`.
+- `character_fidelity_audit` screens every formula and any block containing
+  U+FFFD, unexpected controls, or private-use code points. It preserves the
+  extracted text and records source/page/block, explicit formula number when
+  present, and zero-based code-point offsets for suspect characters.
+- `review_required` produces a block uncertainty, an anchored error, and partial
+  status. `no_suspect_unicode_detected` does not assert visual/font-mapping
+  verification; inspect the rendered source when glyph identity matters.
