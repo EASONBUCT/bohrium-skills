@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "EvidenceMap",
-  "description": "Page-level evidence mapping emitted next to the deck",
+  "description": "Page-level evidence mapping for the slides actually emitted",
   "type": "object",
   "required": ["case_id", "paper_title", "slides"],
   "properties": {
@@ -11,9 +11,10 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["index", "claim", "evidence"],
+        "required": ["index", "claim", "evidence", "speaker_note", "fidelity"],
         "properties": {
-          "index": {"type": "integer"},
+          "index": {"type": "integer", "minimum": 1},
+          "target_slide": {"type": "integer", "minimum": 1},
           "claim": {"type": "string"},
           "evidence": {
             "type": "array",
@@ -23,13 +24,27 @@
               "properties": {
                 "ref": {"type": "string"},
                 "kind": {"enum": ["figure", "table", "equation", "section", "data"]},
-                "page": {"type": "integer"},
+                "page": {"type": "integer", "minimum": 1},
                 "caption": {"type": "string"},
-                "quote": {"type": "string"}
+                "quote": {"type": "string"},
+                "data_or_illustration": {"enum": ["experimental", "computed", "schematic"]}
               }
             }
           },
-          "speaker_note": {"type": "string"}
+          "image_ref": {"type": "string"},
+          "speaker_note": {"type": "string"},
+          "transition": {"type": "string"},
+          "fidelity": {
+            "type": "object",
+            "required": ["numeric_tokens", "measurement_tokens", "unanchored_numeric_tokens", "unanchored_measurement_tokens", "source_excerpt_present"],
+            "properties": {
+              "numeric_tokens": {"type": "array", "items": {"type": "string"}},
+              "measurement_tokens": {"type": "array", "items": {"type": "string"}},
+              "unanchored_numeric_tokens": {"type": "array", "items": {"type": "string"}},
+              "unanchored_measurement_tokens": {"type": "array", "items": {"type": "string"}},
+              "source_excerpt_present": {"type": "boolean"}
+            }
+          }
         }
       }
     }
