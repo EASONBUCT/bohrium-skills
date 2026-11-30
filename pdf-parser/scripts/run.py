@@ -567,6 +567,68 @@ def extract_metadata(blocks, case=None):
     return meta
 
 
+def _character_problem(char):
+    """Explain why a Unicode code point needs source-glyph review."""
+    codepoint = ord(char)
+    if codepoint == 0xFFFD:
+        return "Unicode replacement character; the source glyph was not decoded faithfully"
+    if ((codepoint < 32 and char not in "\t\n\r") or
+            0x7F <= codepoint <= 0x9F):
+        return "unexpected control character in extracted text"
+    if (0xE000 <= codepoint <= 0xF8FF or
+            0xF0000 <= codepoint <= 0xFFFFD or
+            0x100000 <= codepoint <= 0x10FFFD):
+        return "private-use code point; the PDF font/glyph mapping requires visual verification"
+    return None
+
+
+def audit_character_fidelity(blocks, source=""):
+    """Screen formulas and visibly suspect text without changing any glyphs.
+
+    A clean code-point screen is not a claim that PDF font mapping or rendered
+    glyph appearance was independently verified.  Suspect offsets are zero-based
+    Unicode code-point offsets into ``extracted_text`` and retain page/block
+    anchors so the original page can be inspected.
+    """
+    audits = []
+    for block in blocks:
+        text = block.get("text", "")
+        suspects = []
+        for offset, char in enumerate(text):
+            reason = _character_problem(char)
+            if reason:
+                suspects.append({
+                    "offset": offset,
+                    "codepoint": "U+%04X" % ord(char),
+                    "reason": reason,
+                })
+        if block.get("type") != "formula" and not suspects:
+            continue
+        entry = {
+            "block_id": block.get("block_id"),
+            "page": block.get("page"),
+            "source": block.get("source") or source,
+            "block_type": block.get("type"),
+            "extracted_text": text,
+            "status": "review_required" if suspects else "no_suspect_unicode_detected",
+            "suspect_characters": suspects,
+            "method": "Unicode code-point screen; extracted glyphs preserved without substitution",
+            "uncertainty": ("a clean code-point screen does not independently verify the PDF "
+                            "font mapping or rendered glyph appearance"),
+        }
+        if block.get("type") == "formula":
+            number = re.search(
+                r"\(\s*([A-Za-z]*\d+(?:[.-]\d+)*[A-Za-z]?)\s*\)\s*$", text)
+            entry["formula_number"] = number.group(1) if number else None
+        if suspects:
+            codepoints = ", ".join(dict.fromkeys(s["codepoint"] for s in suspects))
+            message = "character fidelity review required for " + codepoints
+            prior = block.get("uncertainty")
+            block["uncertainty"] = (prior + "; " + message) if prior else message
+        audits.append(entry)
+    return audits
+
+
 def merge_table_blocks(primary, layout_tables):
     """Replace same-page primary tables with layout cells; never duplicate them."""
     result = list(primary)
@@ -1009,6 +1071,19 @@ def main(argv=None):
     # IDs, especially with multiple PDFs.  Renumber once after all merges.
     for index, block in enumerate(all_blocks):
         block["block_id"] = "b%d" % index
+    default_source = pdf_items[0][0] if len(pdf_items) == 1 else ""
+    character_audits = audit_character_fidelity(all_blocks, default_source)
+    for audit in character_audits:
+        if audit["status"] == "review_required":
+            errors.append({
+                "file": audit["source"],
+                "block_id": audit["block_id"],
+                "page": audit["page"],
+                "error": ("extracted text contains Unicode glyphs requiring "
+                          "character-fidelity review"),
+                "codepoints": list(dict.fromkeys(
+                    item["codepoint"] for item in audit["suspect_characters"])),
+            })
     meta = extract_metadata(all_blocks, case)
     table_data = [table_data_entry(b) for b in all_blocks if b["type"] == "table"]
     for table in table_data:
@@ -1041,6 +1116,7 @@ def main(argv=None):
         },
         "reading_order_audit": layout_audits,
         "ocr_audit": ocr_audits,
+        "character_fidelity_audit": character_audits,
         "errors": errors,
         "notes": notes,
     }
@@ -1077,6 +1153,7 @@ def main(argv=None):
         "blocks": all_blocks,
         "reading_order_audit": layout_audits,
         "ocr_audit": ocr_audits,
+        "character_fidelity_audit": character_audits,
     })
     with open(os.path.join(args.output, "result.json"), "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
