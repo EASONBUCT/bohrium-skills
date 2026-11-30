@@ -1,0 +1,15 @@
+{
+  "case_id": "SYNTHETIC-ONLY-20-001",
+  "example_status": "SYNTHETIC: fictional interface data, not real paper findings",
+  "title": "SYNTHETIC nanopub interface example — not a real paper",
+  "authors": ["Synthetic Example Author"],
+  "year": "未报告",
+  "version": "synthetic-v1",
+  "output_contract": {
+    "nanopublications": [],
+    "sources": [],
+    "status": "",
+    "uncertainty": [],
+    "evidence": []
+  }
+}
