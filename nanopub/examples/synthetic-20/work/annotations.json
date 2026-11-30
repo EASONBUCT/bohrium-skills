@@ -1,0 +1,145 @@
+{
+  "example_status": "SYNTHETIC: all assertions are fictional interface examples, not real paper findings",
+  "assertions": [
+    {
+      "text": "Method A reduced error by 10% under Condition X in synthetic Experiment 1.",
+      "subject": "Method A", "predicate": "reduced", "object": "error by 10%",
+      "qualifiers": {"condition": "under Condition X", "scope": "synthetic Experiment 1", "polarity": "affirmed", "modality": "observed"},
+      "evidence": [{"quote": "In synthetic Experiment 1, Method A reduced error by 10% under Condition X.", "paragraph_id": "syn-p01", "strength": "direct", "rationale": "The full synthetic sentence states the relation and condition."}],
+      "confidence": {"level": "high", "rationale": "Synthetic direct statement with verified subject-to-object direction and retained condition."}
+    },
+    {
+      "text": "Method B increased throughput to 20 units under Condition Y in synthetic Experiment 2.",
+      "subject": "Method B", "predicate": "increased", "object": "throughput to 20 units",
+      "qualifiers": {"condition": "under Condition Y", "scope": "synthetic Experiment 2", "polarity": "affirmed", "modality": "observed"},
+      "evidence": [{"quote": "In synthetic Experiment 2, Method B increased throughput to 20 units under Condition Y.", "paragraph_id": "syn-p02", "strength": "direct", "rationale": "The full synthetic sentence states the relation and condition."}],
+      "confidence": {"level": "high", "rationale": "Synthetic direct statement with verified subject-to-object direction and retained condition."}
+    },
+    {
+      "text": "Method C improved accuracy by 5 points on Dataset Z in synthetic Experiment 3.",
+      "subject": "Method C", "predicate": "improved", "object": "accuracy by 5 points",
+      "qualifiers": {"condition": "on Dataset Z", "scope": "synthetic Experiment 3", "polarity": "affirmed", "modality": "observed"},
+      "evidence": [{"quote": "In synthetic Experiment 3, Method C improved accuracy by 5 points on Dataset Z.", "paragraph_id": "syn-p03", "strength": "direct", "rationale": "The full synthetic sentence states the relation and dataset qualifier."}],
+      "confidence": {"level": "high", "rationale": "Synthetic direct statement with verified subject-to-object direction and retained dataset qualifier."}
+    },
+    {
+      "text": "Method D used Encoder E in the synthetic pipeline.",
+      "subject": "Method D", "predicate": "used", "object": "Encoder E",
+      "qualifiers": {"setting": "synthetic pipeline", "polarity": "affirmed", "modality": "observed"},
+      "evidence": [{"quote": "Method D used Encoder E in the synthetic pipeline.", "paragraph_id": "syn-p04", "strength": "direct", "rationale": "The full synthetic sentence states the relation and setting."}],
+      "confidence": {"level": "high", "rationale": "Synthetic direct statement with explicit subject-to-object direction."}
+    },
+    {
+      "text": "Instrument F measured Signal G in the synthetic setup.",
+      "subject": "Instrument F", "predicate": "measured", "object": "Signal G",
+      "qualifiers": {"setting": "synthetic setup", "polarity": "affirmed", "modality": "observed"},
+      "evidence": [{"quote": "Instrument F measured Signal G in the synthetic setup.", "paragraph_id": "syn-p05", "strength": "direct", "rationale": "The full synthetic sentence states the relation and setting."}],
+      "confidence": {"level": "high", "rationale": "Synthetic direct statement with explicit subject-to-object direction."}
+    },
+    {
+      "text": "Result H supported Hypothesis I in the synthetic analysis.",
+      "subject": "Result H", "predicate": "supported", "object": "Hypothesis I",
+      "qualifiers": {"scope": "synthetic analysis", "polarity": "affirmed", "modality": "observed"},
+      "evidence": [{"quote": "Result H supported Hypothesis I in the synthetic analysis.", "paragraph_id": "syn-p06", "strength": "direct", "rationale": "The full synthetic sentence states the evidence-to-hypothesis direction."}],
+      "confidence": {"level": "high", "rationale": "Synthetic direct statement; support is not relabeled as causation."}
+    },
+    {
+      "text": "Result J contradicted Hypothesis K in the synthetic analysis.",
+      "subject": "Result J", "predicate": "contradicted", "object": "Hypothesis K",
+      "qualifiers": {"scope": "synthetic analysis", "polarity": "affirmed", "modality": "observed"},
+      "evidence": [{"quote": "Result J contradicted Hypothesis K in the synthetic analysis.", "paragraph_id": "syn-p07", "strength": "direct", "rationale": "The full synthetic sentence states the evidence-to-hypothesis direction."}],
+      "confidence": {"level": "high", "rationale": "Synthetic direct statement with explicit contradiction direction."}
+    },
+    {
+      "text": "Label L equals Label M in the synthetic coding scheme.",
+      "subject": "Label L", "predicate": "equals", "object": "Label M",
+      "qualifiers": {"scope": "synthetic coding scheme", "polarity": "affirmed", "modality": "observed"},
+      "evidence": [{"quote": "Label L equals Label M in the synthetic coding scheme.", "paragraph_id": "syn-p08", "strength": "direct", "rationale": "The full synthetic sentence states identity within the coding scheme."}],
+      "confidence": {"level": "high", "rationale": "Synthetic direct statement with a symmetric equality relation and retained scope."}
+    },
+    {
+      "text": "Process N produced Product O in the synthetic simulation.",
+      "subject": "Process N", "predicate": "produced", "object": "Product O",
+      "qualifiers": {"scope": "synthetic simulation", "polarity": "affirmed", "modality": "observed"},
+      "evidence": [{"quote": "Process N produced Product O in the synthetic simulation.", "paragraph_id": "syn-p09", "strength": "direct", "rationale": "The full synthetic sentence states the process-to-product direction."}],
+      "confidence": {"level": "high", "rationale": "Synthetic direct statement with explicit production direction and scope."}
+    },
+    {
+      "text": "Factor P caused Event Q in the synthetic causal model.",
+      "subject": "Factor P", "predicate": "caused", "object": "Event Q",
+      "qualifiers": {"scope": "synthetic causal model", "polarity": "affirmed", "modality": "observed"},
+      "evidence": [{"quote": "Factor P caused Event Q in the synthetic causal model.", "paragraph_id": "syn-p10", "strength": "direct", "rationale": "The full synthetic sentence explicitly states causality within the model."}],
+      "confidence": {"level": "high", "rationale": "Synthetic direct causal wording; no causal inference beyond the stated model."}
+    },
+    {
+      "text": "Marker R is associated with Outcome S in the synthetic cohort.",
+      "subject": "Marker R", "predicate": "associated_with", "object": "Outcome S",
+      "qualifiers": {"scope": "synthetic cohort", "polarity": "affirmed", "modality": "observed"},
+      "evidence": [{"quote": "Marker R is associated with Outcome S in the synthetic cohort.", "paragraph_id": "syn-p11", "strength": "direct", "rationale": "The full synthetic sentence states association, not causation."}],
+      "confidence": {"level": "high", "rationale": "Synthetic direct statement with symmetric association and retained cohort scope."}
+    },
+    {
+      "text": "Feature T predicted Outcome U in the synthetic holdout.",
+      "subject": "Feature T", "predicate": "predicted", "object": "Outcome U",
+      "qualifiers": {"scope": "synthetic holdout", "polarity": "affirmed", "modality": "observed"},
+      "evidence": [{"quote": "Feature T predicted Outcome U in the synthetic holdout.", "paragraph_id": "syn-p12", "strength": "direct", "rationale": "The full synthetic sentence states feature-to-outcome prediction."}],
+      "confidence": {"level": "high", "rationale": "Synthetic direct statement with explicit prediction direction and holdout scope."}
+    },
+    {
+      "text": "Protocol V required Buffer W in the synthetic procedure.",
+      "subject": "Protocol V", "predicate": "required", "object": "Buffer W",
+      "qualifiers": {"scope": "synthetic procedure", "polarity": "affirmed", "modality": "observed"},
+      "evidence": [{"quote": "Protocol V required Buffer W in the synthetic procedure.", "paragraph_id": "syn-p13", "strength": "direct", "rationale": "The full synthetic sentence states the protocol-to-requirement direction."}],
+      "confidence": {"level": "high", "rationale": "Synthetic direct statement with explicit requirement direction."}
+    },
+    {
+      "text": "Container X contains Reagent Y in the synthetic inventory.",
+      "subject": "Container X", "predicate": "contains", "object": "Reagent Y",
+      "qualifiers": {"scope": "synthetic inventory", "polarity": "affirmed", "modality": "observed"},
+      "evidence": [{"quote": "Container X contains Reagent Y in the synthetic inventory.", "paragraph_id": "syn-p14", "strength": "direct", "rationale": "The full synthetic sentence states container-to-content direction."}],
+      "confidence": {"level": "high", "rationale": "Synthetic direct statement with explicit containment direction."}
+    },
+    {
+      "text": "Component Z is part of Module AA in the synthetic assembly.",
+      "subject": "Component Z", "predicate": "part_of", "object": "Module AA",
+      "qualifiers": {"scope": "synthetic assembly", "polarity": "affirmed", "modality": "observed"},
+      "evidence": [{"quote": "Component Z is part of Module AA in the synthetic assembly.", "paragraph_id": "syn-p15", "strength": "direct", "rationale": "The full synthetic sentence states component-to-module direction."}],
+      "confidence": {"level": "high", "rationale": "Synthetic direct statement with explicit part-to-whole direction."}
+    },
+    {
+      "text": "Treatment AB treats Condition AC in the synthetic care pathway.",
+      "subject": "Treatment AB", "predicate": "treats", "object": "Condition AC",
+      "qualifiers": {"scope": "synthetic care pathway", "polarity": "affirmed", "modality": "observed"},
+      "evidence": [{"quote": "Treatment AB treats Condition AC in the synthetic care pathway.", "paragraph_id": "syn-p16", "strength": "direct", "rationale": "The full synthetic sentence states treatment-to-condition direction."}],
+      "confidence": {"level": "high", "rationale": "Synthetic direct statement; no real clinical efficacy is asserted."}
+    },
+    {
+      "text": "Treatment AD prevents Event AE in the synthetic prevention model.",
+      "subject": "Treatment AD", "predicate": "prevents", "object": "Event AE",
+      "qualifiers": {"scope": "synthetic prevention model", "polarity": "affirmed", "modality": "observed"},
+      "evidence": [{"quote": "Treatment AD prevents Event AE in the synthetic prevention model.", "paragraph_id": "syn-p17", "strength": "direct", "rationale": "The full synthetic sentence states prevention only within the fictional model."}],
+      "confidence": {"level": "high", "rationale": "Synthetic direct statement; no real prevention claim is made."}
+    },
+    {
+      "text": "Protein AF binds Ligand AG in the synthetic binding assay.",
+      "subject": "Protein AF", "predicate": "binds", "object": "Ligand AG",
+      "qualifiers": {"scope": "synthetic binding assay", "polarity": "affirmed", "modality": "observed"},
+      "evidence": [{"quote": "Protein AF binds Ligand AG in the synthetic binding assay.", "paragraph_id": "syn-p18", "strength": "direct", "rationale": "The full synthetic sentence states protein-to-ligand binding."}],
+      "confidence": {"level": "high", "rationale": "Synthetic direct statement; no real biochemical finding is made."}
+    },
+    {
+      "text": "Compound AH inhibits Enzyme AI in the synthetic enzyme assay.",
+      "subject": "Compound AH", "predicate": "inhibits", "object": "Enzyme AI",
+      "qualifiers": {"scope": "synthetic enzyme assay", "polarity": "affirmed", "modality": "observed"},
+      "evidence": [{"quote": "Compound AH inhibits Enzyme AI in the synthetic enzyme assay.", "paragraph_id": "syn-p19", "strength": "direct", "rationale": "The full synthetic sentence states compound-to-enzyme inhibition."}],
+      "confidence": {"level": "high", "rationale": "Synthetic direct statement; no real biochemical finding is made."}
+    },
+    {
+      "text": "Compound AJ activates Receptor AK in the synthetic receptor assay.",
+      "subject": "Compound AJ", "predicate": "activates", "object": "Receptor AK",
+      "qualifiers": {"scope": "synthetic receptor assay", "polarity": "affirmed", "modality": "observed"},
+      "evidence": [{"quote": "Compound AJ activates Receptor AK in the synthetic receptor assay.", "paragraph_id": "syn-p20", "strength": "direct", "rationale": "The full synthetic sentence states compound-to-receptor activation."}],
+      "confidence": {"level": "high", "rationale": "Synthetic direct statement; no real biochemical finding is made."}
+    }
+  ]
+}
