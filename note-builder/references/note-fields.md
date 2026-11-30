@@ -1,46 +1,62 @@
-# Note fields and section rules
+# Note fields, hierarchy, and search rules
 
 ## Paper card fields
 
-| field | what it holds | required-ness |
+The runtime `paper_card` is an object of evidence-bearing note objects. Each note
+has `text`, `section`, `section_path`, `paragraph_id`/`anchor`, optional `page`,
+`quote`, `evidence_valid`, and `uncertain` fields.
+
+| field | what it holds | missing-evidence behavior |
 |---|---|---|
-| title | the paper's own title | verbatim |
-| authors | authors as listed | verbatim |
-| research_question | the question/objective the paper states | extract; `未报告` if absent |
-| data | samples, datasets, sources, and their scope | extract; `未报告` if absent |
-| methods | techniques/models, with their conditions | extract |
-| conditions | the preconditions a finding depends on (temperature, dataset, split, etc.) | extract; keep attached to the finding |
-| main_findings | the paper's stated results | extract; one per claim, keep the condition |
-| limitations | limits the paper itself states | extract; `未报告` if the paper states none |
+| `research_question` | the question/objective the paper itself states | leave empty/`未报告`; do not substitute a generic topic |
+| `data` | datasets, samples, participants, sources, scope, and splits | leave empty/`未报告` |
+| `method` | techniques/models/protocols and how they are used | leave empty/`未报告` |
+| `conditions` | dataset/split, environment, assumptions, and other preconditions needed by the method or findings | record `condition not stated` uncertainty when appropriate |
+| `findings` | the paper's positive, negative, and inconclusive results, each with its scope and condition | do not promote a hypothesis to a finding |
+| `conclusion` | the paper's own conclusion, no broader than its evidence | leave empty/`未报告` |
+| `limitations` | limits the authors state | leave empty/`未报告`; do not invent reviewer criticism |
 
-Rules:
-- Use the paper's own wording for values and numbers; do not reword or re-round.
-- A finding without its condition is incomplete: record the condition in the same
-  item (e.g. "LSTM outperformed baseline — condition: on the 2019 test split").
-- Distinguish the paper's own claim from its report of others' work.
-- Never fill a missing field from general background knowledge — mark `未报告`.
+The paper's own title and abstract are also retained when available. Use the
+paper's wording for values and numbers; do not re-round. Distinguish the paper's
+claims from its report of related work. A finding without a necessary condition
+is incomplete.
 
-## Section rules
+## Actual section hierarchy
 
-- Mirror the paper's actual heading titles and order. Do not force
-  Introduction/Methods/Results/Discussion if the paper uses other headings.
-- Each section: `id`, `title` (verbatim heading), `summary` (purpose, method,
-  result, conclusion as the paper presents them), and `anchors`.
-- Preserve the linking between sections (what the paper carries forward).
+- Mirror exact heading titles, order, and nesting. Do not force
+  Introduction/Methods/Results/Discussion onto a paper with different sections.
+- Every section note has a stable `id`, exact `section`/`title`, full
+  `section_path`, numeric `level`, `parent_id`, and zero-based document `order`.
+- `section_hierarchy` stores the same sections as a nested tree. Container
+  sections remain present even when their detailed text is in child sections.
+- Each section supports `summary`, `purpose`, `data`, `method`, `conditions`,
+  `result`, `conclusion`, `limitations`, and `transition`; omit inapplicable
+  fields rather than fabricating them. `transition` records what the paper
+  carries into the next section.
+- Agent annotations merge by `section_id`, exact full `section_path`, or a unique
+  exact section title. A mismatched named annotation is never reassigned by
+  position. The only legacy positional behavior is for entirely unlabeled
+  annotations whose count equals the extracted section count.
 
-## Knowledge point types
+## Searchable knowledge entries
 
-| type | examples |
+| `type` | examples |
 |---|---|
-| concept | a defined term/idea the paper introduces or uses |
-| variable | a quantity, symbol, or parameter |
-| method | a technique, model, algorithm, or protocol |
-| conclusion | a claim the paper states as its result |
+| `concept` | a defined term or idea the paper introduces or uses |
+| `variable` | a quantity, symbol, metric, or parameter |
+| `method` | a technique, model, algorithm, or protocol |
+| `conclusion` | a result or claim made by the paper |
 
 Rules:
-- One retrievable entry per concept/variable/method/conclusion.
-- Normalize aliases and abbreviations; record the alias list instead of making
-  duplicate entries.
-- A conflict between two of the paper's own statements stays as two entries with
-  an `uncertainty: "conflict"` note — never silently merged.
-- Each entry carries anchors (section + page/paragraph + quote).
+
+- Each entry has a stable `id`, preferred `concept`/`label`, `statement`/
+  `definition`, `type`, `aliases`, `search_text`, and a source anchor.
+- Normalize Unicode, case, whitespace, punctuation, aliases, and abbreviations
+  for duplicate detection. Merge only entries that share an alias/concept **and**
+  have an equivalent normalized statement; retain merged aliases and alternate
+  source pointers for audit.
+- Do not merge different statements merely because their labels match. A change
+  in condition, a negative result, or a conflict remains a separate entry.
+- Preserve `uncertainty: "conflict"` when supplied for conflicting statements.
+- `knowledge_index.json` exposes stable IDs, aliases, search text, section paths,
+  paragraphs, and pages for direct retrieval and later writing.
