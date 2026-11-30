@@ -1,37 +1,61 @@
-# Cross-paper entity alignment rules
+# Conservative cross-paper alignment rules
 
-The goal is: same concept in both papers = one node; different concept that
-shares a generic name = separate nodes, recorded as a conflict.
+A shared surface form is a **candidate**, not an identity conclusion. Keep concept
+aliases aligned only with positive evidence; keep samples, trained model instances,
+datasets, conditions, and numeric results paper-specific.
 
-## Merge (one node) only when
+## Merge only with positive identity evidence
 
-- The two mentions are an alias/abbreviation pair of the same entity, e.g.
-  "long short-term memory" ↔ "LSTM", "MAPbI3" ↔ "methylammonium lead iodide".
-- Or the same exact surface form refers to the same thing, AND there is positive
-  evidence of identity (same definition, same identifier, cross-reference).
-- Record `merged_from` (the entity ids folded in) and `merge_justification`
-  (the reason, e.g. "abbreviation expansion").
+A merge request contains at least two unambiguous members, one canonical label,
+one entity type, a reason, a supported kind, and verbatim evidence:
 
-## Keep separate (record a conflict) when
+```json
+{"kind": "abbreviation", "canonical": "long short-term memory",
+ "reason": "Both papers explicitly define LSTM as the same method concept.",
+ "members": [{"node_id": "p-lstm"}, {"node_id": "s-lstm"}],
+ "evidence": [
+   {"source_id": "primary", "paragraph_id": "p2", "quote": "long short-term memory (LSTM)"},
+   {"source_id": "secondary", "paragraph_id": "s2", "quote": "long short-term memory (LSTM)"}
+ ]}
+```
 
-- The same generic term refers to different physical samples / model instances /
-  datasets / experimental conditions across the two papers. Example: both papers
-  say "LSTM" but train different models on different data.
-- There is a same-name conflict (homonym) with no evidence of identity.
-- Record `conflicts` as `{"kind": "same-name-different-object", "nodes": [...],
-  "reason": "..."}`.
+Allowed kinds are `alias`, `abbreviation`, `same-identifier`, and
+`explicit-identity`. Cross-paper merges need independent evidence in each canonical
+source. A quote is checked against its own JATS paragraph. Same-paper JSON/XML/
+Markdown representations, duplicate DOI/hash records, or identical full text under
+two aliases do not constitute cross-paper evidence.
 
-## Never
+On a valid merge, the retained node contains all original `mentions`,
+`merged_from`, `merge_justification`, and `source_ids`; incident edge IDs are
+remapped. The separate edges still retain their own conditions, samples, and
+numbers. A concept merge does not license merging experimental conclusions.
 
-- Force every alias to merge.
-- Merge based only on a shared generic word ("deep learning", "graphene") without
-  identity evidence.
-- Treat two file formats of the same paper as cross-paper evidence.
-- Combine the two papers' conditions, sample counts, or numeric results into one
-  merged claim.
+## Always reject or keep separate
 
-## Bookkeeping
+- `granularity` is `sample`, `model_instance`, `dataset`, `condition`, or `result`.
+- Member types, conditions, object identifiers, numeric results, or result scopes
+  conflict.
+- Members are ambiguous or missing, or positive evidence/justification is absent.
+- Evidence covers only one paper for a claimed cross-paper merge.
+- Identity rests only on a generic word such as "deep learning", "LSTM", or
+  "graphene", or on two formats of the same paper.
 
-- A merged node keeps the canonical label and all mentions from every merged id,
-  so every mention remains traceable to its own `source_id` + `paragraph_id`.
-- The `merged_from` list preserves the pre-merge ids for review.
+Rejected requests are written to `rejected_merges` and `non_merges`, never silently
+dropped. Explicit unresolved records use:
+
+```json
+{"kind": "same-name-different-object", "nodes": ["p-lstm-instance", "s-lstm-instance"],
+ "reason": "Separately trained models on different datasets; do not merge."}
+```
+
+The runner also emits `shared-term-not-proven-identical` non-merges for common
+cross-paper surface forms that were not validly merged. This is a review queue,
+not an assertion that every shared term is a different concept.
+
+## Conflicts and numeric results
+
+Record contradictory reported claims in `conflicts` with node/edge IDs where
+possible and independent evidence. Keep both underlying edges; do not average
+numbers, merge conditions, select a winner without a source, or delete one side.
+Use `not reported` for missing values and distinguish source-internal conflicts
+from cross-paper disagreement.
