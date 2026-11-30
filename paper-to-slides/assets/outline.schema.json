@@ -1,14 +1,17 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "DeckOutline",
-  "description": "Claim-first deck outline consumed by scripts/build_pptx.py",
+  "description": "Claim-first deck outline consumed by scripts/build_pptx.py; synthetic/user-authored, not a prepared formal answer",
   "type": "object",
   "required": ["case_id", "paper_title", "slides"],
   "properties": {
-    "case_id": {"type": "string"},
+    "case_id": {"type": "string", "minLength": 1},
     "paper_title": {"type": "string"},
+    "paper_path": {"type": "string"},
+    "template_path": {"type": "string"},
+    "starting_deck_path": {"type": "string"},
     "audience": {"type": "string"},
-    "time_minutes": {"type": "number"},
+    "time_minutes": {"type": "number", "exclusiveMinimum": 0},
     "max_slides": {"type": "integer", "minimum": 1},
     "narrative": {
       "type": "object",
@@ -28,6 +31,7 @@
         "required": ["index", "claim", "bullets"],
         "properties": {
           "index": {"type": "integer", "minimum": 1},
+          "target_slide": {"type": "integer", "minimum": 1, "description": "1-based existing slide to adapt; valid only with --starting-deck"},
           "claim": {"type": "string", "minLength": 1},
           "bullets": {"type": "array", "items": {"type": "string"}, "maxItems": 6},
           "evidence": {
@@ -36,17 +40,21 @@
               "type": "object",
               "required": ["ref", "kind", "page"],
               "properties": {
-                "ref": {"type": "string"},
+                "ref": {"type": "string", "minLength": 1},
                 "kind": {"enum": ["figure", "table", "equation", "section", "data"]},
                 "page": {"type": "integer", "minimum": 1},
                 "caption": {"type": "string"},
-                "quote": {"type": "string"}
+                "quote": {"type": "string"},
+                "data_or_illustration": {"enum": ["experimental", "computed", "schematic"]}
               }
             }
           },
-          "speaker_note": {"type": "string"},
+          "speaker_note": {"type": "string", "description": "Delivery prompt; must not duplicate the claim/bullets"},
           "transition": {"type": "string"},
-          "image": {"type": "string", "description": "Optional path to a figure image file"},
+          "emphasis": {"type": "string"},
+          "backup_evidence": {"type": "array", "items": {"type": "string"}, "maxItems": 2},
+          "image": {"type": "string", "description": "Source figure crop, absolute or relative to the outline"},
+          "image_ref": {"type": "string", "description": "Exact figure evidence ref represented by image"},
           "layout": {"enum": ["title", "bullets", "bullets_figure", "figure", "table", "section"]}
         }
       }
