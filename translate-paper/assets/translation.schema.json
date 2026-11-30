@@ -1,52 +1,249 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "TranslatePaperOutput",
-  "description": "Bilingual translation produced by scripts/build_translation.py",
+  "description": "Editable bilingual translation with stable anchors, coverage accounting, terminology locks, and bidirectional verification produced by scripts/run.py.",
   "type": "object",
-  "required": ["schema", "terminology", "segments"],
+  "required": [
+    "schema",
+    "case_id",
+    "status",
+    "sources",
+    "terminology",
+    "segments",
+    "coverage",
+    "verification",
+    "untranslated_segments",
+    "unclear",
+    "review_queue",
+    "runtime"
+  ],
   "properties": {
-    "schema": {"type": "string"},
+    "schema": {"const": "translate-paper/v3"},
+    "case_id": {"type": ["string", "null"]},
+    "status": {"type": "string", "enum": ["complete", "partial"]},
+    "stage": {"type": "string", "enum": ["prepared", "final", "failed"]},
     "source_language": {"type": "string"},
     "target_language": {"type": "string"},
+    "source_fingerprint": {"type": "string"},
+    "sources": {
+      "type": "object",
+      "description": "Selected actual input, extraction method, excluded instruction files, and source counts; task.md is never paper text."
+    },
     "terminology": {
       "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["source", "target"],
-        "properties": {
-          "source": {"type": "string"},
-          "target": {"type": "string"},
-          "first_seen": {"type": "string"}
+      "items": {"$ref": "#/definitions/term"}
+    },
+    "terminology_verification": {
+      "type": "object",
+      "required": ["ok", "occurrences", "violations", "by_kind"],
+      "properties": {
+        "ok": {"type": "boolean"},
+        "occurrences": {"type": "array", "items": {"type": "object"}},
+        "violations": {"type": "array", "items": {"type": "object"}},
+        "by_kind": {
+          "type": "object",
+          "description": "Occurrence and enforcement counts for title, abstract, body, caption, table_header, table_row, and other actual source kinds."
         }
       }
     },
     "segments": {
       "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["para_id", "source", "translation"],
-        "properties": {
-          "para_id": {"type": "string"},
-          "source": {"type": "string"},
-          "translation": {"type": "string"},
-          "notes": {"type": "string"}
-        }
+      "items": {"$ref": "#/definitions/segment"}
+    },
+    "coverage": {
+      "type": "object",
+      "required": [
+        "ok",
+        "structural_one_to_one",
+        "source_paragraph_count",
+        "output_paragraph_count",
+        "missing_output_ids",
+        "unexpected_output_ids",
+        "duplicate_annotation_ids",
+        "orphan_annotation_ids",
+        "untranslated_segments"
+      ],
+      "properties": {
+        "ok": {"type": "boolean"},
+        "structural_one_to_one": {"type": "boolean"},
+        "source_paragraph_ids": {"type": "array", "items": {"type": "string"}},
+        "output_paragraph_ids": {"type": "array", "items": {"type": "string"}},
+        "source_paragraph_count": {"type": "integer", "minimum": 0},
+        "output_paragraph_count": {"type": "integer", "minimum": 0},
+        "missing_output_ids": {"type": "array", "items": {"type": "string"}},
+        "unexpected_output_ids": {"type": "array", "items": {"type": "string"}},
+        "duplicate_source_ids": {"type": "array", "items": {"type": "object"}},
+        "duplicate_annotation_ids": {"type": "array", "items": {"type": "string"}},
+        "orphan_annotation_ids": {"type": "array", "items": {"type": "string"}},
+        "untranslated_segments": {"type": "array", "items": {"type": "string"}},
+        "untranslated_sentences": {"type": "array", "items": {"type": "string"}}
       }
     },
-    "untranslated_segments": {"type": "array", "items": {"type": "string"}},
     "verification": {
       "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "para_id": {"type": "string"},
-          "numbers_ok": {"type": "boolean"},
-          "units_ok": {"type": "boolean"},
-          "citations_ok": {"type": "boolean"},
-          "negation_ok": {"type": "boolean"}
-        }
+      "items": {"$ref": "#/definitions/verification"}
+    },
+    "untranslated_segments": {"type": "array", "items": {"type": "string"}},
+    "unclear": {
+      "type": "array",
+      "items": {"$ref": "#/definitions/unclear"}
+    },
+    "evidence": {"type": "array", "items": {"type": "object"}},
+    "stats": {"type": "object"},
+    "review_queue": {"type": "array", "items": {"$ref": "#/definitions/issue"}},
+    "failed_checks": {"type": "array", "items": {"$ref": "#/definitions/issue"}},
+    "pending_checks": {"type": "array", "items": {"$ref": "#/definitions/issue"}},
+    "status_reasons": {"type": "array", "items": {"type": "string"}},
+    "uncertainty": {"type": "array", "items": {"type": "string"}},
+    "change_log": {"type": "array", "items": {"type": "string"}},
+    "output_files": {
+      "type": "object",
+      "required": ["translation_json", "result_json", "bilingual_md", "bilingual_csv", "review_queue_json"],
+      "properties": {
+        "translation_json": {"type": "string"},
+        "result_json": {"type": "string"},
+        "bilingual_md": {"type": "string"},
+        "bilingual_csv": {"type": "string"},
+        "review_queue_json": {"type": "string"}
       }
     },
-    "unclear": {"type": "array", "items": {"type": "string"}}
+    "runtime": {
+      "type": "object",
+      "required": ["argv", "command", "python", "script"],
+      "properties": {
+        "argv": {"type": "array", "items": {"type": "string"}},
+        "command": {"type": "string", "description": "Absolute Python executable, script, input, work, and output paths."},
+        "python": {"type": "string"},
+        "script": {"type": "string"}
+      }
+    }
+  },
+  "definitions": {
+    "term": {
+      "type": "object",
+      "required": ["source", "target", "first_seen", "lock_status"],
+      "properties": {
+        "source": {"type": "string"},
+        "target": {"type": "string"},
+        "first_seen": {"type": "string"},
+        "origin": {"type": "string"},
+        "lock_status": {"type": "string", "enum": ["candidate", "locked", "unresolved"]},
+        "forbidden": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "anchor": {
+      "type": "object",
+      "required": ["paragraph_id", "source_paragraph_id", "ordinal", "source_path", "kind", "char_start", "char_end", "sha256"],
+      "properties": {
+        "paragraph_id": {"type": "string"},
+        "source_paragraph_id": {"type": "string"},
+        "ordinal": {"type": "integer", "minimum": 1},
+        "source_path": {"type": "string"},
+        "page": {"type": ["integer", "string", "null"]},
+        "section": {"type": "string"},
+        "kind": {"type": "string"},
+        "char_start": {"type": "integer", "minimum": 0},
+        "char_end": {"type": "integer", "minimum": 0},
+        "sha256": {"type": "string", "minLength": 64, "maxLength": 64}
+      }
+    },
+    "sentence": {
+      "type": "object",
+      "required": ["sentence_id", "source", "translation", "char_start", "char_end", "source_sha256", "verification"],
+      "properties": {
+        "sentence_id": {"type": "string"},
+        "source": {"type": "string"},
+        "translation": {"type": "string"},
+        "char_start": {"type": "integer", "minimum": 0},
+        "char_end": {"type": "integer", "minimum": 0},
+        "source_sha256": {"type": "string", "minLength": 64, "maxLength": 64},
+        "verification": {"$ref": "#/definitions/verification"}
+      }
+    },
+    "segment": {
+      "type": "object",
+      "required": ["para_id", "paragraph_id", "source", "translation", "source_anchor", "kind", "sentences", "sentence_alignment", "translation_rationale", "verification"],
+      "properties": {
+        "para_id": {"type": "string"},
+        "paragraph_id": {"type": "string"},
+        "source": {"type": "string"},
+        "translation": {"type": "string"},
+        "source_anchor": {"$ref": "#/definitions/anchor"},
+        "kind": {"type": "string"},
+        "page": {"type": ["integer", "string", "null"]},
+        "section": {"type": "string"},
+        "sentences": {"type": "array", "items": {"$ref": "#/definitions/sentence"}},
+        "sentence_alignment": {
+          "type": "object",
+          "required": ["ok", "method"],
+          "properties": {
+            "ok": {"type": ["boolean", "null"]},
+            "method": {"type": "string"}
+          }
+        },
+        "translation_rationale": {"type": "string"},
+        "notes": {"type": "string"},
+        "verification": {"$ref": "#/definitions/verification"}
+      }
+    },
+    "check": {
+      "type": "object",
+      "required": ["ok", "source", "translation", "missing", "extra"],
+      "properties": {
+        "ok": {"type": ["boolean", "null"]},
+        "source": {"type": "array"},
+        "translation": {"type": "array"},
+        "missing": {"type": "array"},
+        "extra": {"type": "array"},
+        "method": {"type": "string"}
+      }
+    },
+    "verification": {
+      "type": "object",
+      "description": "Numbers, units, formulas, citations, references, negation, qualifiers, and relations are checked for both missing and added content. Null means not run or not yet reviewed.",
+      "properties": {
+        "para_id": {"type": "string"},
+        "numbers_ok": {"type": ["boolean", "null"]},
+        "units_ok": {"type": ["boolean", "null"]},
+        "formulas_ok": {"type": ["boolean", "null"]},
+        "citations_ok": {"type": ["boolean", "null"]},
+        "figure_table_refs_ok": {"type": ["boolean", "null"]},
+        "negation_ok": {"type": ["boolean", "null"]},
+        "qualifiers_ok": {"type": ["boolean", "null"]},
+        "relations_ok": {"type": ["boolean", "null"]},
+        "terminology_ok": {"type": ["boolean", "null"]},
+        "sentence_alignment_ok": {"type": ["boolean", "null"]},
+        "manual_review_ok": {"type": ["boolean", "null"]},
+        "rationale_ok": {"type": ["boolean", "null"]},
+        "status": {"type": "string", "enum": ["not_run", "pending", "failed", "passed"]},
+        "checks": {"type": "object", "additionalProperties": {"$ref": "#/definitions/check"}},
+        "missing_tokens": {"type": "array"},
+        "extra_tokens": {"type": "array"},
+        "manual_required": {"type": "array", "items": {"type": "string"}},
+        "manual_review": {"type": "object"}
+      }
+    },
+    "issue": {
+      "type": "object",
+      "required": ["check", "reason", "para_id", "sentence_id", "severity"],
+      "properties": {
+        "check": {"type": "string"},
+        "reason": {"type": "string"},
+        "para_id": {"type": ["string", "null"]},
+        "sentence_id": {"type": ["string", "null"]},
+        "severity": {"type": "string", "enum": ["error", "pending"]},
+        "missing": {"type": "array"},
+        "extra": {"type": "array"}
+      }
+    },
+    "unclear": {
+      "type": "object",
+      "required": ["para_id", "sentence_id", "note"],
+      "properties": {
+        "para_id": {"type": "string"},
+        "sentence_id": {"type": "string"},
+        "note": {"type": "string"}
+      }
+    }
   }
 }
