@@ -1,0 +1,11 @@
+﻿sample_id,metric,value,unit,observed_on,note
+S001,lead,1,mg/L,2024-01-01,SYNTHETIC baseline
+S002,lead,-999,mg/L,2024/01/02,SYNTHETIC configured missing
+S003,lead,ND,mg/L,2024-01-03,SYNTHETIC not detected
+S004,lead,<LOD,mg/L,2024-01-04,SYNTHETIC below detection limit
+S005,lead,0,mg/L,2024-01-05,SYNTHETIC true zero
+S006,lead,1e-3,mg/L,2024-01-06,SYNTHETIC scientific notation
+S001,lead,1,mg/L,2024-01-01,SYNTHETIC baseline
+S001,lead,2,mg/L,2024-01-01,SYNTHETIC conflicting duplicate
+S007,lead,9999,mg/L,2024-01-07,SYNTHETIC physical out of range
+S008,lead,4,mg/L,2024-01-08,SYNTHETIC QC flag only
